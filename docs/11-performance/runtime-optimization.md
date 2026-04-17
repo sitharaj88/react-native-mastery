@@ -188,4 +188,4 @@ import { PerformanceObserver } from 'react-native-performance';
 
 ## Next Steps
 
-→ Continue to [Module 12: Publishing & Deployment](/docs/12-publishing-deployment/app-publishing)
+→ Continue to [Module 12: Publishing & Deployment](/docs/publishing-deployment/app-publishing)

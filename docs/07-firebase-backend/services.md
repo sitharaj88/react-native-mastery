@@ -154,4 +154,4 @@ const docs = await databases.listDocuments(DATABASE_ID, COLLECTION_ID, [
 
 ## Next Steps
 
-→ Continue to [Module 8: Animations & Gestures](/docs/08-animations-gestures/animations)
+→ Continue to [Module 8: Animations & Gestures](/docs/animations-gestures/animations)

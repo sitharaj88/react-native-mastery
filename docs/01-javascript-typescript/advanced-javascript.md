@@ -320,4 +320,4 @@ In React Native, understanding the event loop helps you:
 
 ## Next Steps
 
-→ Continue to [TypeScript Fundamentals](/docs/01-javascript-typescript/typescript-fundamentals)
+→ Continue to [TypeScript Fundamentals](/docs/javascript-typescript/typescript-fundamentals)

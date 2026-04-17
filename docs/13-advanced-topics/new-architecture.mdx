@@ -1,0 +1,261 @@
+---
+sidebar_position: 1
+title: New Architecture
+description: Deep dive into React Native's New Architecture - JSI, Fabric, TurboModules, Codegen, and why 2025 apps should adopt it
+---
+
+import {Diagram, ArchDiagram, BridgeDiagram, RenderFlowDiagram, Callout, ComparisonCard, FeatureGrid} from '@site/src/components/Doc';
+
+# The New Architecture
+
+<div className="module-info">
+  <div className="module-info-item">
+    <div className="label">Module</div>
+    <div className="value">13 of 13</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Duration</div>
+    <div className="value">Ongoing</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Difficulty</div>
+    <div className="value">Advanced</div>
+  </div>
+</div>
+
+## Why React Native needed a new architecture
+
+The original RN architecture was built in 2013 around a single, brilliant idea: **a JavaScript bridge** that serialized messages between the JS engine and the native platforms. It worked. It shipped Facebook, Instagram, Skype, Discord. But it had fundamental limits:
+
+- **Asynchronous by default** — every call from JS to native was fire-and-forget with a callback. No way to call native synchronously (needed for measurements, scrolling layout reads).
+- **JSON serialization everywhere** — passing a large object over the bridge meant stringifying, transmitting bytes, and reparsing. Hot paths (scroll, gesture) thrashed the bridge.
+- **Three threads but no shared memory** — JS, native, and shadow (layout) threads couldn't share typed state.
+- **No type safety between JS and native** — a typo in a native method name only showed up at runtime.
+
+Meta announced the **New Architecture** in 2018, shipped it behind flags in 2020, and made it the **default** as of React Native 0.76 (late 2024). In 2025, new apps should adopt it from day one.
+
+<Callout kind="tip" title="The one-sentence summary">
+The New Architecture replaces the asynchronous JSON bridge with **direct C++ function calls (JSI)**, enabling synchronous, typed, concurrent communication between JavaScript and native — which unlocks real performance wins across every layer.
+</Callout>
+
+---
+
+## Old vs New — the whole story in two diagrams
+
+<Diagram title="Old architecture: the bridge" caption="JS and native communicate via asynchronous JSON messages serialized over a single bridge. Every frame on a scroll gesture crosses the bridge twice.">
+  <BridgeDiagram />
+</Diagram>
+
+<Diagram title="New architecture: JSI + Fabric + TurboModules" caption="JS and native share a C++ runtime. Functions are called directly, references are passed without serialization, and types are generated at build time.">
+  <ArchDiagram />
+</Diagram>
+
+---
+
+## The four pillars of the New Architecture
+
+<FeatureGrid
+  columns={2}
+  features={[
+    { icon: '🧬', title: 'JSI (JavaScript Interface)', description: 'A C++ API that lets JS hold references to native objects and call them synchronously. Replaces the bridge.' },
+    { icon: '🎨', title: 'Fabric', description: 'The new renderer. Concurrent-React-ready, synchronous layout reads, built entirely in C++ with a thin platform shim.' },
+    { icon: '⚡', title: 'TurboModules', description: 'Typed, lazy-loaded native modules. Only loaded on first use; methods callable synchronously via JSI.' },
+    { icon: '🧰', title: 'Codegen', description: 'Reads your TS/Flow specs and generates type-safe C++/Java/Swift bindings. Typos become build errors.' },
+  ]}
+/>
+
+### 1. JSI — the foundation
+
+JSI is a thin C++ API that exposes "host objects" — native classes that JavaScript can hold a reference to and call methods on **without serialization**. A `HostObject` on the C++ side looks like a regular JS object from the JS side, but its methods execute native code directly.
+
+This means:
+
+- A JS call to `db.query('select...')` is a **direct C++ function call**, not a serialized message.
+- Native can return **large binary data** (images, audio buffers) by reference, not by copying.
+- **Synchronous calls** are possible: `Math.random()` via a native RNG is feasible.
+
+JSI is **engine-agnostic**: it works on JSC (iOS) and Hermes (both platforms). V8 variants exist too.
+
+### 2. Fabric — the new renderer
+
+Fabric is the renderer that replaces the old UI manager. It is a **C++ re-implementation** of the React tree, shadow tree, and view mount logic, with thin Objective-C/Java/Kotlin code only at the edges.
+
+Why it matters:
+
+- **Concurrent rendering** — React 18/19 features like Suspense and transitions finally work correctly on native.
+- **Synchronous layout reads** — `measure()`, `getBoundingClientRect`-style calls return immediately instead of scheduling a bridge roundtrip.
+- **Backpressure** — the renderer can throttle expensive updates without JS intervention.
+- **Better interop** — shared event loop semantics across platforms.
+
+<Diagram title="Render flow with Fabric" caption="A re-render is committed to the shadow tree in C++, which produces a mount list applied atomically to the native view hierarchy.">
+  <RenderFlowDiagram />
+</Diagram>
+
+### 3. TurboModules — typed, lazy, direct
+
+Native modules pre-New-Architecture were **eagerly registered at launch** and **untyped at the JS boundary**. TurboModules flip both:
+
+- **Lazy** — a module is instantiated only when JS first accesses it. Faster cold start.
+- **Typed** — a TS/Flow spec file declares the contract; Codegen produces the C++ wrapper.
+- **Direct calls** — method invocations go via JSI, not the async bridge.
+
+```ts title="JS spec — the contract"
+// NativeAnalytics.ts
+import type {TurboModule} from 'react-native';
+import {TurboModuleRegistry} from 'react-native';
+
+export interface Spec extends TurboModule {
+  track(event: string, props: Object): void;
+  identify(userId: string): Promise<boolean>;
+  flush(): Promise<void>;
+}
+
+export default TurboModuleRegistry.getEnforcing<Spec>('NativeAnalytics');
+```
+
+Running Codegen produces type-safe C++/Obj-C/Kotlin that you implement once per platform. A typo in the native method name becomes a **compile error**, not a runtime crash.
+
+### 4. Codegen — type safety from TS to C++
+
+Codegen is a build-time tool that reads your spec files and emits:
+
+- C++ `NativeAnalyticsSpec` interfaces.
+- iOS Obj-C++ glue that bridges to your Swift/Obj-C implementation.
+- Android JNI glue that bridges to your Kotlin/Java implementation.
+
+You never write the glue code. If the JS spec and the native implementation drift, **the build breaks** — exactly when you want to know.
+
+---
+
+## Custom Fabric components — native views, typed end-to-end
+
+A **Fabric component** is a custom native view (e.g., a high-performance video player, a map) exposed as a React Native component. The workflow:
+
+1. **Declare the JS spec** (props + events).
+2. **Run Codegen** to produce C++/Obj-C/Kotlin headers.
+3. **Implement the native view** on each platform.
+4. **Register the component** via the component descriptor.
+
+```ts title="Component spec"
+import type {HostComponent, ViewProps} from 'react-native';
+import codegenNativeComponent from 'react-native/Libraries/Utilities/codegenNativeComponent';
+
+interface NativeProps extends ViewProps {
+  videoUrl: string;
+  autoplay?: boolean;
+  onVideoEnded?: (event: {nativeEvent: {}}) => void;
+}
+
+export default codegenNativeComponent<NativeProps>('RCTVideoPlayer') as HostComponent<NativeProps>;
+```
+
+Because the spec is TypeScript, you get autocomplete in JSX and compile errors when you pass wrong prop types.
+
+---
+
+## The interop layer — migrate gradually
+
+Many apps depend on dozens of community native modules, and not all have been migrated. The **interop layer** lets old-style bridge modules run **inside** the New Architecture runtime at a small overhead cost. You don't have to rewrite every module on day one.
+
+<Callout kind="success" title="Migration is incremental">
+Turn on the New Architecture at the app level. TurboModules and Fabric components use the fast path; legacy modules transparently go through the interop layer. Migrate high-traffic modules first, leave low-traffic ones for later.
+</Callout>
+
+---
+
+## Enabling the New Architecture
+
+### In Expo (the easy path)
+
+```json title="app.json"
+{
+  "expo": {
+    "newArchEnabled": true
+  }
+}
+```
+
+Rebuild native code with `npx expo prebuild --clean` or ship a new EAS build. That's it — Expo SDK 51+ ships with compatible modules.
+
+### In bare React Native
+
+- **iOS**: `RCT_NEW_ARCH_ENABLED=1 bundle exec pod install` and rebuild.
+- **Android**: in `gradle.properties`, set `newArchEnabled=true`.
+
+Run `npx react-native doctor` to verify all dependencies are compatible. Incompatible modules are listed at [reactnative.directory](https://reactnative.directory/) with a badge.
+
+---
+
+## Real-world wins
+
+<ComparisonCard
+  left={{
+    label: 'Old architecture',
+    title: 'What you lived with',
+    variant: 'old',
+    points: [
+      'Bridge round-trips on every frame of a gesture',
+      'Slow cold start from eager module init',
+      'No Suspense, no concurrent features',
+      'Typos in native method names = runtime crash',
+      'Serialize-everything overhead on large payloads',
+    ],
+  }}
+  right={{
+    label: 'New architecture',
+    title: 'What you get',
+    variant: 'new',
+    points: [
+      'Synchronous native calls via JSI',
+      'Lazy-loaded TurboModules → faster cold start',
+      'React 18/19 concurrent rendering',
+      'Compile-time type safety end-to-end',
+      'Zero-copy buffers for images/audio/video',
+    ],
+  }}
+/>
+
+---
+
+## Debugging the New Architecture
+
+<FeatureGrid
+  columns={2}
+  features={[
+    { icon: '🔬', title: 'React DevTools', description: 'Works natively with Fabric. Component tree, profiler, and highlight renders all function as on web.' },
+    { icon: '🐚', title: 'Flipper is deprecated', description: 'Use React Native DevTools (ships with RN 0.76+) — Chrome DevTools-style panel for JS, network, perf, and storage.' },
+    { icon: '📊', title: 'Systrace / Instruments', description: 'Native perf tools work — Fabric events and JSI calls show up in Xcode Instruments and Android Studio profilers.' },
+    { icon: '📝', title: 'Logging at layer boundaries', description: 'Add tracing to your TurboModule methods. JSI calls are sync, so you can wrap them in timers to measure real cost.' },
+  ]}
+/>
+
+---
+
+## Migration checklist
+
+1. **Bump RN to 0.76+** (or Expo SDK 51+).
+2. **Enable newArch flag** (app.json or Gradle/CocoaPods).
+3. **Check community dependencies** at reactnative.directory — prefer modules with the "New Architecture" badge.
+4. **Run the app** — most things just work thanks to the interop layer.
+5. **Measure cold start and frame rate** before and after — you should see wins.
+6. **Migrate your own native modules** to TurboModule specs (start with the most-called ones).
+7. **Migrate custom native components** to Fabric specs.
+8. **Remove interop fallbacks** once all modules are native-arch-first.
+
+---
+
+## Key takeaways
+
+<Callout kind="info" title="What to remember">
+- The **bridge is gone**. JSI lets JS and native share memory and call each other directly in C++.
+- **Four pillars**: JSI (foundation), Fabric (renderer), TurboModules (native modules), Codegen (types).
+- **Concurrent React works** — Suspense, transitions, and streaming rendering are now realistic.
+- **Codegen makes the JS/native boundary type-safe** end-to-end. Typos are build errors.
+- **The interop layer** lets you migrate gradually — not everything has to move at once.
+- **Expo SDK 51+ / RN 0.76+** make enabling the New Architecture a one-flag change.
+- Measure **cold start, JS frame rate, and UI frame rate** before and after — real apps see real wins.
+</Callout>
+
+## Next steps
+
+→ Revisit [Architecture Overview](/docs/react-native-core/architecture) for the complete thread model, or explore [Push Notifications](/docs/native-modules/push-notifications) to see a TurboModule in action.

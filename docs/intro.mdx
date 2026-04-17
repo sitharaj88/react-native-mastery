@@ -4,6 +4,8 @@ title: Welcome
 slug: /intro
 ---
 
+import {FeatureGrid, LibraryGrid, Callout} from '@site/src/components/Doc';
+
 # React Native Development — Complete Guide
 
 <div className="module-info">
@@ -37,11 +39,17 @@ This training is designed for **corporate teams**, **enterprise developers**, an
 
 ### What Makes This Training Enterprise-Grade?
 
-- **Production-Ready Patterns** — Clean Architecture, MVVM, Repository pattern, and scalable state management
-- **New Architecture Coverage** — JSI, Fabric, Turbo Modules, and Codegen for next-generation performance
-- **Complete Testing Strategy** — Unit, integration, snapshot, and E2E testing with CI/CD integration
-- **DevOps & Deployment** — EAS Build, OTA updates, monitoring, and automated release pipelines
-- **Real-World Projects** — 5 capstone projects mirroring enterprise application requirements
+<FeatureGrid
+  columns={3}
+  features={[
+    { icon: '🏛️', title: 'Production patterns', description: 'Clean Architecture, MVVM, repositories, feature-sliced design, and scalable state management.' },
+    { icon: '⚡', title: 'New Architecture', description: 'JSI, Fabric, Turbo Modules, and Codegen — covered with visual diagrams and real examples.' },
+    { icon: '🧪', title: 'Full testing strategy', description: 'Unit with Jest, component with RNTL, E2E with Maestro & Detox, all wired into CI/CD.' },
+    { icon: '🚀', title: 'DevOps & release', description: 'EAS Build, OTA updates via EAS Update, monitoring with Sentry, automated pipelines.' },
+    { icon: '🧩', title: 'Ecosystem fluency', description: 'Deep dives into Reanimated, MMKV, TanStack Query, React Navigation, Expo Modules, and more.' },
+    { icon: '💼', title: 'Enterprise ready', description: '5 capstone projects modeled on real fintech, retail, and media production apps.' },
+  ]}
+/>
 
 ---
 
@@ -49,19 +57,19 @@ This training is designed for **corporate teams**, **enterprise developers**, an
 
 | Module | Topic | Duration |
 |--------|-------|----------|
-| **1** | [JavaScript & TypeScript Foundation](/docs/01-javascript-typescript/es6-essentials) | 3 Weeks |
-| **2** | [React Fundamentals](/docs/02-react-fundamentals/core-concepts) | 2 Weeks |
-| **3** | [React Native Core](/docs/03-react-native-core/architecture) | 4 Weeks |
-| **4** | [Navigation & Routing](/docs/04-navigation-routing/react-navigation) | 2 Weeks |
-| **5** | [State Management](/docs/05-state-management/local-global-state) | 3 Weeks |
-| **6** | [Networking & API Integration](/docs/06-networking-api/rest-graphql) | 2 Weeks |
-| **7** | [Firebase & Backend Services](/docs/07-firebase-backend/authentication) | 3 Weeks |
-| **8** | [Animations & Gestures](/docs/08-animations-gestures/animations) | 2 Weeks |
-| **9** | [Native Modules & Advanced Components](/docs/09-native-modules/native-integration) | 3 Weeks |
-| **10** | [Testing & Quality Assurance](/docs/10-testing-qa/unit-testing) | 2 Weeks |
-| **11** | [Performance Optimization](/docs/11-performance/react-performance) | 2 Weeks |
-| **12** | [App Publishing & Deployment](/docs/12-publishing-deployment/app-publishing) | 2 Weeks |
-| **13** | [Advanced & Trending Topics](/docs/13-advanced-topics/new-architecture) | 2 Weeks |
+| **1** | [JavaScript & TypeScript Foundation](/docs/javascript-typescript/es6-essentials) | 3 Weeks |
+| **2** | [React Fundamentals](/docs/react-fundamentals/core-concepts) | 2 Weeks |
+| **3** | [React Native Core](/docs/react-native-core/architecture) | 4 Weeks |
+| **4** | [Navigation & Routing](/docs/navigation-routing/react-navigation) | 2 Weeks |
+| **5** | [State Management](/docs/state-management/local-global-state) | 3 Weeks |
+| **6** | [Networking & API Integration](/docs/networking-api/rest-graphql) | 2 Weeks |
+| **7** | [Firebase & Backend Services](/docs/firebase-backend/authentication) | 3 Weeks |
+| **8** | [Animations & Gestures](/docs/animations-gestures/animations) | 2 Weeks |
+| **9** | [Native Modules & Advanced Components](/docs/native-modules/native-integration) | 3 Weeks |
+| **10** | [Testing & Quality Assurance](/docs/testing-qa/unit-testing) | 2 Weeks |
+| **11** | [Performance Optimization](/docs/performance/react-performance) | 2 Weeks |
+| **12** | [App Publishing & Deployment](/docs/publishing-deployment/app-publishing) | 2 Weeks |
+| **13** | [Advanced & Trending Topics](/docs/advanced-topics/new-architecture) | 2 Weeks |
 
 ---
 
@@ -103,9 +111,31 @@ After completing this program, you will be able to:
 
 ---
 
+## The Ecosystem You'll Master
+
+React Native is only as powerful as the libraries around it. Here's a preview of the stack enterprise teams actually ship with in 2025 — we cover all of these in depth.
+
+<LibraryGrid
+  columns={3}
+  libraries={[
+    { icon: '🧭', name: 'Expo Router', tagline: 'File-based routing', description: 'Universal navigation built on React Navigation.', tags: ['navigation'], recommended: true },
+    { icon: '🐻', name: 'Zustand', tagline: 'Minimal client state', description: 'A single hook, no boilerplate.', tags: ['state'], recommended: true },
+    { icon: '📡', name: 'TanStack Query', tagline: 'Server state done right', description: 'Caching, mutations, optimistic updates.', tags: ['data'], recommended: true },
+    { icon: '🪄', name: 'Reanimated 3', tagline: 'UI-thread animations', description: 'Worklets deliver 60–120fps motion.', tags: ['animation'], recommended: true },
+    { icon: '⚡', name: 'MMKV', tagline: '30× faster AsyncStorage', description: 'JSI-powered synchronous key-value store.', tags: ['storage'], recommended: true },
+    { icon: '🛰️', name: 'Sentry', tagline: 'Crashes & performance', description: 'Sessions replay, profiling, alerts.', tags: ['observability'], recommended: true },
+  ]}
+/>
+
+<Callout kind="tip" title="See the full catalog">
+The [Popular Libraries](/docs/ecosystem/popular-libraries) page has 70+ hand-picked libraries with recommendations across state, navigation, UI, forms, animation, networking, storage, native features, testing, and observability.
+</Callout>
+
+---
+
 ## Get Started
 
-Ready to begin? Start with **[Module 1: JavaScript & TypeScript Foundation](/docs/01-javascript-typescript/es6-essentials)** or explore the [Architecture Guide](/docs/architecture/overview) and [Design Patterns](/docs/patterns/design-patterns).
+Ready to begin? Start with **[Module 1: JavaScript & TypeScript Foundation](/docs/javascript-typescript/es6-essentials)** or explore the [Architecture Guide](/docs/architecture/overview) and [Design Patterns](/docs/patterns/design-patterns).
 
 :::tip Download Brochure
 Get the complete training brochure with detailed curriculum: [Download PDF](https://pub-4bd5087c503a41ccafd70ad5588f3220.r2.dev/brochures/ReactNative_Development_Training_Sitharaj.pdf)

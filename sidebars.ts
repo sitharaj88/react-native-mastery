@@ -5,131 +5,156 @@ const sidebars: SidebarsConfig = {
     'intro',
     {
       type: 'category',
-      label: '📘 Module 1: JavaScript & TypeScript',
+      label: 'Ecosystem',
       collapsed: true,
       items: [
-        '01-javascript-typescript/es6-essentials',
-        '01-javascript-typescript/advanced-javascript',
-        '01-javascript-typescript/typescript-fundamentals',
-        '01-javascript-typescript/typescript-react',
+        'ecosystem/popular-libraries',
       ],
     },
     {
       type: 'category',
-      label: '📗 Module 2: React Fundamentals',
+      label: 'Module 01 — JavaScript & TypeScript',
       collapsed: true,
       items: [
-        '02-react-fundamentals/core-concepts',
-        '02-react-fundamentals/advanced-react',
+        'javascript-typescript/es6-essentials',
+        'javascript-typescript/advanced-javascript',
+        'javascript-typescript/typescript-fundamentals',
+        'javascript-typescript/typescript-react',
       ],
     },
     {
       type: 'category',
-      label: '📱 Module 3: React Native Core',
+      label: 'Module 02 — React Fundamentals',
       collapsed: true,
       items: [
-        '03-react-native-core/architecture',
-        '03-react-native-core/core-components',
-        '03-react-native-core/lists-and-input',
-        '03-react-native-core/platform-apis',
+        'react-fundamentals/core-concepts',
+        'react-fundamentals/advanced-react',
       ],
     },
     {
       type: 'category',
-      label: '🧭 Module 4: Navigation & Routing',
+      label: 'Module 03 — React Native Core',
       collapsed: true,
       items: [
-        '04-navigation-routing/react-navigation',
-        '04-navigation-routing/advanced-navigation',
+        'react-native-core/setup-environment',
+        'react-native-core/architecture',
+        'react-native-core/core-components',
+        'react-native-core/lists-and-input',
+        'react-native-core/styling-responsive',
+        'react-native-core/forms-validation',
+        'react-native-core/platform-apis',
+        'react-native-core/debugging-devtools',
+        'react-native-core/accessibility',
       ],
     },
     {
       type: 'category',
-      label: '🗄️ Module 5: State Management',
+      label: 'Module 04 — Navigation & Routing',
       collapsed: true,
       items: [
-        '05-state-management/local-global-state',
-        '05-state-management/modern-state',
-        '05-state-management/persistence',
+        'navigation-routing/react-navigation',
+        'navigation-routing/advanced-navigation',
       ],
     },
     {
       type: 'category',
-      label: '🌐 Module 6: Networking & API',
+      label: 'Module 05 — State Management',
       collapsed: true,
       items: [
-        '06-networking-api/rest-graphql',
-        '06-networking-api/advanced-networking',
+        'state-management/local-global-state',
+        'state-management/modern-state',
+        'state-management/persistence',
       ],
     },
     {
       type: 'category',
-      label: '🔥 Module 7: Firebase & Backend',
+      label: 'Module 06 — Networking & API',
       collapsed: true,
       items: [
-        '07-firebase-backend/authentication',
-        '07-firebase-backend/database-storage',
-        '07-firebase-backend/services',
+        'networking-api/rest-graphql',
+        'networking-api/advanced-networking',
+        'networking-api/offline-first',
       ],
     },
     {
       type: 'category',
-      label: '✨ Module 8: Animations & Gestures',
+      label: 'Module 07 — Firebase & Backend',
       collapsed: true,
       items: [
-        '08-animations-gestures/animations',
-        '08-animations-gestures/gestures-drawing',
+        'firebase-backend/authentication',
+        'firebase-backend/database-storage',
+        'firebase-backend/services',
       ],
     },
     {
       type: 'category',
-      label: '🔧 Module 9: Native Modules',
+      label: 'Module 08 — Animations & Gestures',
       collapsed: true,
       items: [
-        '09-native-modules/native-integration',
-        '09-native-modules/device-features',
-        '09-native-modules/platform-features',
+        'animations-gestures/animations',
+        'animations-gestures/gestures-drawing',
       ],
     },
     {
       type: 'category',
-      label: '🧪 Module 10: Testing & QA',
+      label: 'Module 09 — Native Modules',
       collapsed: true,
       items: [
-        '10-testing-qa/unit-testing',
-        '10-testing-qa/quality-tooling',
+        'native-modules/native-integration',
+        'native-modules/device-features',
+        'native-modules/platform-features',
+        'native-modules/push-notifications',
+        'native-modules/internationalization',
       ],
     },
     {
       type: 'category',
-      label: '⚡ Module 11: Performance',
+      label: 'Module 10 — Testing & QA',
       collapsed: true,
       items: [
-        '11-performance/react-performance',
-        '11-performance/runtime-optimization',
+        'testing-qa/unit-testing',
+        'testing-qa/quality-tooling',
       ],
     },
     {
       type: 'category',
-      label: '🚀 Module 12: Publishing & Deployment',
+      label: 'Module 11 — Performance',
       collapsed: true,
       items: [
-        '12-publishing-deployment/app-publishing',
-        '12-publishing-deployment/operations',
+        'performance/react-performance',
+        'performance/runtime-optimization',
       ],
     },
     {
       type: 'category',
-      label: '🔮 Module 13: Advanced & Trending',
+      label: 'Module 12 — Publishing & Deployment',
       collapsed: true,
       items: [
-        '13-advanced-topics/new-architecture',
-        '13-advanced-topics/emerging-trends',
+        'publishing-deployment/app-publishing',
+        'publishing-deployment/operations',
+        'publishing-deployment/security',
+        'publishing-deployment/cicd-pipelines',
       ],
     },
     {
       type: 'category',
-      label: '🏗️ Architecture',
+      label: 'Module 13 — Advanced & Emerging',
+      collapsed: true,
+      items: [
+        'advanced-topics/new-architecture',
+        'advanced-topics/emerging-trends',
+        'advanced-topics/monorepo-code-sharing',
+        'advanced-topics/react-native-web',
+      ],
+    },
+    {
+      type: 'html',
+      value: '<div class="sidebar-divider"><span>Reference</span></div>',
+      defaultStyle: true,
+    },
+    {
+      type: 'category',
+      label: 'Architecture Guide',
       collapsed: true,
       items: [
         'architecture/overview',
@@ -139,7 +164,7 @@ const sidebars: SidebarsConfig = {
     },
     {
       type: 'category',
-      label: '🎯 Design Patterns',
+      label: 'Design Patterns',
       collapsed: true,
       items: [
         'patterns/design-patterns',
@@ -148,39 +173,6 @@ const sidebars: SidebarsConfig = {
       ],
     },
   ],
-};
-
-export default sidebars;
-import type {SidebarsConfig} from '@docusaurus/plugin-content-docs';
-
-// This runs in Node.js - Don't use client-side code here (browser APIs, JSX...)
-
-/**
- * Creating a sidebar enables you to:
- - create an ordered group of docs
- - render a sidebar for each doc of that group
- - provide next/previous navigation
-
- The sidebars can be generated from the filesystem, or explicitly defined here.
-
- Create as many sidebars as you want.
- */
-const sidebars: SidebarsConfig = {
-  // By default, Docusaurus generates a sidebar from the docs folder structure
-  tutorialSidebar: [{type: 'autogenerated', dirName: '.'}],
-
-  // But you can create a sidebar manually
-  /*
-  tutorialSidebar: [
-    'intro',
-    'hello',
-    {
-      type: 'category',
-      label: 'Tutorial',
-      items: ['tutorial-basics/create-a-document'],
-    },
-  ],
-   */
 };
 
 export default sidebars;

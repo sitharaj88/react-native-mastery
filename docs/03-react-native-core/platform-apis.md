@@ -190,4 +190,4 @@ const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
 ## Next Steps
 
-→ Continue to [Module 4: Navigation & Routing](/docs/04-navigation-routing/react-navigation)
+→ Continue to [Module 4: Navigation & Routing](/docs/navigation-routing/react-navigation)

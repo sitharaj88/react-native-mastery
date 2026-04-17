@@ -226,4 +226,4 @@ const AnimatedGradient = () => {
 
 ## Next Steps
 
-→ Continue to [Module 9: Native Modules](/docs/09-native-modules/native-integration)
+→ Continue to [Module 9: Native Modules](/docs/native-modules/native-integration)

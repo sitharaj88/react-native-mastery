@@ -239,4 +239,4 @@ const ProductList = () => {
 
 ## Next Steps
 
-→ Continue to [Persistence](/docs/05-state-management/persistence)
+→ Continue to [Persistence](/docs/state-management/persistence)

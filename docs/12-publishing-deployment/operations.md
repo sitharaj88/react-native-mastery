@@ -180,4 +180,4 @@ await trace.stop();
 
 ## Next Steps
 
-→ Continue to [Module 13: Advanced Topics](/docs/13-advanced-topics/new-architecture)
+→ Continue to [Module 13: Advanced Topics](/docs/advanced-topics/new-architecture)

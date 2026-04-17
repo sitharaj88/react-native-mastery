@@ -175,4 +175,4 @@ import { Image } from 'expo-image';
 
 ## Next Steps
 
-→ Continue to [Runtime Optimization](/docs/11-performance/runtime-optimization)
+→ Continue to [Runtime Optimization](/docs/performance/runtime-optimization)

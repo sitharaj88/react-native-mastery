@@ -290,4 +290,4 @@ import * as Utils from './utils';
 
 ## Next Steps
 
-→ Continue to [Advanced JavaScript](/docs/01-javascript-typescript/advanced-javascript)
+→ Continue to [Advanced JavaScript](/docs/javascript-typescript/advanced-javascript)

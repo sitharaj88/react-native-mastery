@@ -4,6 +4,8 @@ title: Unit & E2E Testing
 description: Jest, React Native Testing Library, Detox, and Maestro E2E testing
 ---
 
+import {Diagram, Callout} from '@site/src/components/Doc';
+
 # Testing
 
 <div className="module-info">
@@ -23,15 +25,28 @@ description: Jest, React Native Testing Library, Detox, and Maestro E2E testing
 
 ## Testing Pyramid
 
-```
-          ┌─────────┐
-          │  E2E    │  ← Few (Detox/Maestro)
-         ┌┴─────────┴┐
-         │Integration │  ← Some (RNTL)
-        ┌┴────────────┴┐
-        │  Unit Tests   │  ← Many (Jest)
-        └───────────────┘
-```
+<Diagram title="Testing pyramid" caption="Many fast unit tests, fewer integration tests, a handful of full E2E flows.">
+  <svg viewBox="0 0 520 320" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Testing pyramid with Unit, Integration, and E2E layers">
+    <defs>
+      <linearGradient id="tp-e2e" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stopColor="#F472B6"/><stop offset="100%" stopColor="#DB2777"/></linearGradient>
+      <linearGradient id="tp-int" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stopColor="#A78BFA"/><stop offset="100%" stopColor="#7C3AED"/></linearGradient>
+      <linearGradient id="tp-unit" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stopColor="#34D399"/><stop offset="100%" stopColor="#059669"/></linearGradient>
+      <filter id="tp-sh"><feDropShadow dx="0" dy="6" stdDeviation="10" floodColor="#4F46E5" floodOpacity="0.15"/></filter>
+    </defs>
+    <g filter="url(#tp-sh)">
+      <polygon points="220,30 300,30 310,90 210,90" fill="url(#tp-e2e)" rx="8"/>
+      <polygon points="185,100 335,100 355,180 165,180" fill="url(#tp-int)"/>
+      <polygon points="130,190 390,190 420,285 100,285" fill="url(#tp-unit)"/>
+    </g>
+    <text x="260" y="65" textAnchor="middle" fill="white" fontSize="14" fontWeight="800">E2E</text>
+    <text x="260" y="82" textAnchor="middle" fill="white" fontSize="10" opacity="0.85">Few • Maestro / Detox</text>
+    <text x="260" y="135" textAnchor="middle" fill="white" fontSize="15" fontWeight="800">Integration</text>
+    <text x="260" y="155" textAnchor="middle" fill="white" fontSize="11" opacity="0.9">Some • RNTL + MSW</text>
+    <text x="260" y="230" textAnchor="middle" fill="white" fontSize="17" fontWeight="800">Unit Tests</text>
+    <text x="260" y="252" textAnchor="middle" fill="white" fontSize="12" opacity="0.9">Many • Jest</text>
+    <text x="260" y="272" textAnchor="middle" fill="white" fontSize="11" opacity="0.8">Fast • Isolated • Deterministic</text>
+  </svg>
+</Diagram>
 
 ---
 
@@ -234,4 +249,4 @@ appId: com.myapp
 
 ## Next Steps
 
-→ Continue to [Quality Tooling](/docs/10-testing-qa/quality-tooling)
+→ Continue to [Quality Tooling](/docs/testing-qa/quality-tooling)

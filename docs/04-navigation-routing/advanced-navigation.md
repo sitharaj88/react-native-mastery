@@ -220,4 +220,4 @@ const App = () => {
 
 ## Next Steps
 
-→ Continue to [Module 5: State Management](/docs/05-state-management/local-global-state)
+→ Continue to [Module 5: State Management](/docs/state-management/local-global-state)

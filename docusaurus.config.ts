@@ -60,8 +60,8 @@ const config: Config = {
     },
     announcementBar: {
       id: 'training_announcement',
-      content: '⚡ 13 Comprehensive Modules • 66+ Topics • 30 Weeks • Enterprise-Ready Curriculum — <a href="/react-native-training/docs/intro">Start Learning →</a>',
-      backgroundColor: '#6C63FF',
+      content: '⚡ 13 Modules · 66+ Topics · 30 Weeks · Enterprise Curriculum — <a href="/react-native-training/docs/intro">Start Learning →</a>',
+      backgroundColor: '#4F46E5',
       textColor: '#ffffff',
       isCloseable: true,
     },
@@ -112,10 +112,10 @@ const config: Config = {
         {
           title: 'Training Modules',
           items: [
-            {label: 'JavaScript & TypeScript', to: '/docs/01-javascript-typescript/es6-essentials'},
-            {label: 'React Native Core', to: '/docs/03-react-native-core/architecture'},
-            {label: 'State Management', to: '/docs/05-state-management/local-global-state'},
-            {label: 'Testing & QA', to: '/docs/10-testing-qa/unit-testing'},
+            {label: 'JavaScript & TypeScript', to: '/docs/javascript-typescript/es6-essentials'},
+            {label: 'React Native Core', to: '/docs/react-native-core/architecture'},
+            {label: 'State Management', to: '/docs/state-management/local-global-state'},
+            {label: 'Testing & QA', to: '/docs/testing-qa/unit-testing'},
           ],
         },
         {
@@ -123,8 +123,8 @@ const config: Config = {
           items: [
             {label: 'Architecture Guide', to: '/docs/architecture/overview'},
             {label: 'Design Patterns', to: '/docs/patterns/design-patterns'},
-            {label: 'Performance', to: '/docs/11-performance/react-performance'},
-            {label: 'New Architecture', to: '/docs/13-advanced-topics/new-architecture'},
+            {label: 'Performance', to: '/docs/performance/react-performance'},
+            {label: 'New Architecture', to: '/docs/advanced-topics/new-architecture'},
           ],
         },
         {
@@ -145,7 +145,7 @@ const config: Config = {
           ],
         },
       ],
-      copyright: `Copyright © ${new Date().getFullYear()} Sitharaj Seenivasan. Enterprise React Native Training Program.`,
+      copyright: `© ${new Date().getFullYear()} Sitharaj Seenivasan. All rights reserved.`,
     },
     prism: {
       theme: prismThemes.github,
@@ -158,7 +158,7 @@ const config: Config = {
     },
     docs: {
       sidebar: {
-        hideable: true,
+        hideable: false,
         autoCollapseCategories: true,
       },
     },

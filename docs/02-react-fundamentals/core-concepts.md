@@ -278,4 +278,4 @@ const UserProfile = ({ userId }: { userId: string }) => {
 
 ## Next Steps
 
-→ Continue to [Advanced React](/docs/02-react-fundamentals/advanced-react)
+→ Continue to [Advanced React](/docs/react-fundamentals/advanced-react)

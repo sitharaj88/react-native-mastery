@@ -1,0 +1,561 @@
+---
+title: CI/CD Pipelines
+sidebar_label: CI/CD Pipelines
+sidebar_position: 4
+description: Automated build, test, and release pipelines with GitHub Actions, Fastlane, and EAS Build for React Native
+---
+
+import {Diagram, Callout} from '@site/src/components/Doc';
+
+# CI/CD Pipelines
+
+<div className="module-info">
+  <div className="module-info-item">
+    <div className="label">Duration</div>
+    <div className="value">4 Hours</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Level</div>
+    <div className="value">Advanced</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Prerequisites</div>
+    <div className="value">Testing, Publishing</div>
+  </div>
+</div>
+
+## Pipeline Architecture
+
+<Diagram title="CI/CD pipeline" caption="From commit to release in five automated stages. Every green check before it reaches production.">
+  <svg viewBox="0 0 900 260" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="CI/CD pipeline with 5 stages">
+    <defs>
+      <linearGradient id="ci-a" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stopColor="#4F46E5"/><stop offset="100%" stopColor="#06B6D4"/></linearGradient>
+      <filter id="ci-sh"><feDropShadow dx="0" dy="4" stdDeviation="8" floodColor="#4F46E5" floodOpacity="0.15"/></filter>
+    </defs>
+    {[
+      {x:20,  t:'Commit',   sub:'PR / push',       tools:['Git', 'GitHub'],                         c:'#F59E0B'},
+      {x:190, t:'Lint & Test', sub:'Quality gate', tools:['TypeScript', 'ESLint', 'Jest'],         c:'#8B5CF6'},
+      {x:360, t:'Build',    sub:'iOS & Android',  tools:['Fastlane', 'EAS Build', 'Gradle'],       c:'#6366F1'},
+      {x:530, t:'Deploy',   sub:'Stores / OTA',   tools:['TestFlight', 'Play Store', 'EAS Update'],c:'#10B981'},
+      {x:700, t:'Release',  sub:'Notify & track', tools:['Changelog', 'Slack', 'Sentry'],          c:'#2563EB'},
+    ].map((s,i,arr)=>(
+      <g key={i}>
+        <g filter="url(#ci-sh)">
+          <rect x={s.x} y="40" width="150" height="170" rx="14" fill="white" stroke={s.c} strokeWidth="2"/>
+          <circle cx={s.x+28} cy="68" r="16" fill={s.c}/>
+          <text x={s.x+28} y="74" textAnchor="middle" fill="white" fontSize="14" fontWeight="800">{i+1}</text>
+          <text x={s.x+52} y="74" fill={s.c} fontSize="16" fontWeight="800">{s.t}</text>
+          <text x={s.x+18} y="100" fill="#64748B" fontSize="11.5">{s.sub}</text>
+          {s.tools.map((tool,j)=>(
+            <text key={j} x={s.x+18} y={130+j*20} fill="#334155" fontSize="11.5">• {tool}</text>
+          ))}
+        </g>
+        {i < arr.length-1 && (
+          <g stroke="#CBD5E1" strokeWidth="2" fill="none" strokeLinecap="round">
+            <line x1={s.x+155} y1="125" x2={s.x+180} y2="125"/>
+            <polyline points={`${s.x+173},119 ${s.x+182},125 ${s.x+173},131`}/>
+          </g>
+        )}
+      </g>
+    ))}
+  </svg>
+</Diagram>
+
+## GitHub Actions
+
+### PR Validation Workflow
+
+```yaml
+# .github/workflows/pr-check.yml
+name: PR Check
+
+on:
+  pull_request:
+    branches: [main, develop]
+
+concurrency:
+  group: pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  lint-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: TypeScript check
+        run: npx tsc --noEmit
+
+      - name: Lint
+        run: npx eslint . --ext .ts,.tsx --max-warnings 0
+
+      - name: Unit tests
+        run: npm test -- --coverage --ci
+
+      - name: Upload coverage
+        uses: codecov/codecov-action@v4
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+```
+
+### Build & Deploy Workflow
+
+```yaml
+# .github/workflows/build-deploy.yml
+name: Build & Deploy
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+
+env:
+  JAVA_VERSION: '17'
+  NODE_VERSION: '20'
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+      - run: npm ci
+      - run: npm test -- --ci
+
+  build-android:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'zulu'
+          java-version: ${{ env.JAVA_VERSION }}
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - run: npm ci
+
+      - name: Decode keystore
+        run: echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > android/app/release.keystore
+
+      - name: Build AAB
+        working-directory: android
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: ./gradlew bundleRelease
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-aab
+          path: android/app/build/outputs/bundle/release/app-release.aab
+
+  build-ios:
+    needs: test
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+
+      - run: npm ci
+
+      - name: Install CocoaPods
+        working-directory: ios
+        run: pod install
+
+      - name: Install certificate & profile
+        env:
+          P12_CERTIFICATE: ${{ secrets.IOS_P12_CERTIFICATE }}
+          P12_PASSWORD: ${{ secrets.IOS_P12_PASSWORD }}
+          PROVISIONING_PROFILE: ${{ secrets.IOS_PROVISIONING_PROFILE }}
+        run: |
+          # Create temporary keychain
+          KEYCHAIN_PATH=$RUNNER_TEMP/app-signing.keychain-db
+          KEYCHAIN_PASSWORD=$(openssl rand -base64 32)
+          security create-keychain -p "$KEYCHAIN_PASSWORD" $KEYCHAIN_PATH
+          security set-keychain-settings -lut 21600 $KEYCHAIN_PATH
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" $KEYCHAIN_PATH
+
+          # Import certificate
+          echo "$P12_CERTIFICATE" | base64 --decode > $RUNNER_TEMP/certificate.p12
+          security import $RUNNER_TEMP/certificate.p12 -P "$P12_PASSWORD" \
+            -A -t cert -f pkcs12 -k $KEYCHAIN_PATH
+          security list-keychain -d user -s $KEYCHAIN_PATH
+
+          # Install provisioning profile
+          mkdir -p ~/Library/MobileDevice/Provisioning\ Profiles
+          echo "$PROVISIONING_PROFILE" | base64 --decode \
+            > ~/Library/MobileDevice/Provisioning\ Profiles/profile.mobileprovision
+
+      - name: Build IPA
+        run: |
+          xcodebuild -workspace ios/YourApp.xcworkspace \
+            -scheme YourApp \
+            -configuration Release \
+            -archivePath $RUNNER_TEMP/YourApp.xcarchive \
+            archive
+
+          xcodebuild -exportArchive \
+            -archivePath $RUNNER_TEMP/YourApp.xcarchive \
+            -exportPath $RUNNER_TEMP/export \
+            -exportOptionsPlist ios/ExportOptions.plist
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-ipa
+          path: ${{ runner.temp }}/export/*.ipa
+
+  deploy-stores:
+    needs: [build-android, build-ios]
+    runs-on: macos-14
+    if: startsWith(github.ref, 'refs/tags/v')
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+
+      - name: Deploy to Play Store
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT }}
+          packageName: com.yourapp
+          releaseFiles: android-aab/app-release.aab
+          track: internal
+          status: completed
+
+      - name: Deploy to TestFlight
+        uses: apple-actions/upload-testflight-build@v1
+        with:
+          app-path: ios-ipa/YourApp.ipa
+          issuer-id: ${{ secrets.APPLE_ISSUER_ID }}
+          api-key-id: ${{ secrets.APPLE_API_KEY_ID }}
+          api-private-key: ${{ secrets.APPLE_API_PRIVATE_KEY }}
+```
+
+## Fastlane
+
+### Installation
+
+```bash
+# macOS
+brew install fastlane
+
+# Or via Bundler (recommended for CI)
+gem install bundler
+bundle init
+# Add to Gemfile: gem "fastlane"
+bundle install
+```
+
+### iOS Fastfile
+
+```ruby
+# ios/fastlane/Fastfile
+default_platform(:ios)
+
+platform :ios do
+  desc "Run tests"
+  lane :test do
+    run_tests(
+      workspace: "YourApp.xcworkspace",
+      scheme: "YourApp",
+      device: "iPhone 15 Pro",
+      code_coverage: true,
+    )
+  end
+
+  desc "Build and upload to TestFlight"
+  lane :beta do
+    increment_build_number(
+      build_number: ENV["BUILD_NUMBER"] || (latest_testflight_build_number + 1),
+    )
+
+    match(type: "appstore", readonly: true)
+
+    build_app(
+      workspace: "YourApp.xcworkspace",
+      scheme: "YourApp",
+      export_method: "app-store",
+      clean: true,
+    )
+
+    upload_to_testflight(
+      skip_waiting_for_build_processing: true,
+    )
+
+    slack(
+      message: "iOS beta build uploaded to TestFlight! 🚀",
+      channel: "#releases",
+    )
+  end
+
+  desc "Deploy to App Store"
+  lane :release do
+    build_app(
+      workspace: "YourApp.xcworkspace",
+      scheme: "YourApp",
+      export_method: "app-store",
+    )
+
+    upload_to_app_store(
+      submit_for_review: true,
+      automatic_release: false,
+      precheck_include_in_app_purchases: false,
+    )
+  end
+end
+```
+
+### Android Fastfile
+
+```ruby
+# android/fastlane/Fastfile
+default_platform(:android)
+
+platform :android do
+  desc "Build and upload to Play Store internal track"
+  lane :beta do
+    gradle(
+      task: "bundle",
+      build_type: "Release",
+      properties: {
+        "android.injected.signing.store.file" => ENV["KEYSTORE_PATH"],
+        "android.injected.signing.store.password" => ENV["KEYSTORE_PASSWORD"],
+        "android.injected.signing.key.alias" => ENV["KEY_ALIAS"],
+        "android.injected.signing.key.password" => ENV["KEY_PASSWORD"],
+      },
+    )
+
+    upload_to_play_store(
+      track: "internal",
+      aab: lane_context[SharedValues::GRADLE_AAB_OUTPUT_PATH],
+      skip_upload_metadata: true,
+      skip_upload_images: true,
+      skip_upload_screenshots: true,
+    )
+  end
+
+  desc "Promote internal to production"
+  lane :release do
+    upload_to_play_store(
+      track: "internal",
+      track_promote_to: "production",
+      rollout: "0.1", # 10% rollout
+    )
+  end
+end
+```
+
+## EAS Build (Expo)
+
+```bash
+npm install -g eas-cli
+eas login
+```
+
+### eas.json Configuration
+
+```json
+{
+  "cli": { "version": ">= 5.0.0" },
+  "build": {
+    "development": {
+      "developmentClient": true,
+      "distribution": "internal",
+      "ios": { "simulator": true },
+      "env": { "APP_ENV": "development" }
+    },
+    "preview": {
+      "distribution": "internal",
+      "ios": { "simulator": false },
+      "env": { "APP_ENV": "staging" },
+      "channel": "preview"
+    },
+    "production": {
+      "env": { "APP_ENV": "production" },
+      "channel": "production",
+      "autoIncrement": true
+    }
+  },
+  "submit": {
+    "production": {
+      "ios": {
+        "appleId": "your@email.com",
+        "ascAppId": "1234567890",
+        "appleTeamId": "ABCDE12345"
+      },
+      "android": {
+        "serviceAccountKeyPath": "./google-services.json",
+        "track": "internal"
+      }
+    }
+  }
+}
+```
+
+### EAS Build Commands
+
+```bash
+# Development build
+eas build --platform all --profile development
+
+# Preview/staging build
+eas build --platform all --profile preview
+
+# Production build
+eas build --platform all --profile production
+
+# Submit to stores
+eas submit --platform all --profile production
+
+# OTA update (no new binary needed)
+eas update --branch production --message "Fix checkout bug"
+```
+
+## Secrets Management
+
+```yaml
+# GitHub Actions secrets — set via GitHub Settings > Secrets
+# Never commit these to your repository
+
+# Android
+ANDROID_KEYSTORE_BASE64    # base64-encoded .keystore file
+KEYSTORE_PASSWORD          # Keystore password
+KEY_ALIAS                  # Key alias
+KEY_PASSWORD               # Key password
+GOOGLE_PLAY_SERVICE_ACCOUNT # Google Play API JSON key
+
+# iOS
+IOS_P12_CERTIFICATE        # base64-encoded .p12 certificate
+IOS_P12_PASSWORD           # Certificate password
+IOS_PROVISIONING_PROFILE   # base64-encoded .mobileprovision
+APPLE_ISSUER_ID            # App Store Connect API
+APPLE_API_KEY_ID           # App Store Connect API
+APPLE_API_PRIVATE_KEY      # App Store Connect API (.p8)
+
+# Environment
+SENTRY_AUTH_TOKEN           # Sentry source maps
+CODECOV_TOKEN               # Coverage reporting
+```
+
+### Environment Variables in React Native
+
+```typescript
+// Use react-native-config for build-time env vars
+// .env.production
+API_URL=https://api.yourapp.com
+SENTRY_DSN=https://xxx@sentry.io/123
+
+// Access in code
+import Config from 'react-native-config';
+const apiUrl = Config.API_URL;
+```
+
+## Release Trains
+
+### Versioning Strategy
+
+```bash
+# Semantic versioning: MAJOR.MINOR.PATCH
+# 1.0.0 → Initial release
+# 1.1.0 → New feature
+# 1.1.1 → Bug fix
+# 2.0.0 → Breaking change
+
+# Automate with standard-version
+npm install --save-dev standard-version
+
+# In package.json scripts:
+"release": "standard-version",
+"release:minor": "standard-version --release-as minor",
+"release:major": "standard-version --release-as major"
+```
+
+### Automated Release Notes
+
+```yaml
+# .github/workflows/release.yml
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Generate changelog
+        id: changelog
+        uses: metcalfc/changelog-generator@v4
+        with:
+          myToken: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          body: ${{ steps.changelog.outputs.changelog }}
+          draft: false
+          prerelease: ${{ contains(github.ref, '-beta') }}
+```
+
+## E2E Testing in CI
+
+```yaml
+# Run Detox tests in CI
+detox-ios:
+  runs-on: macos-14
+  steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 20
+        cache: 'npm'
+    - run: npm ci
+    - run: brew tap wix/brew && brew install applesimutils
+    - run: npx detox build --configuration ios.sim.release
+    - run: npx detox test --configuration ios.sim.release --cleanup
+    - name: Upload test artifacts
+      if: failure()
+      uses: actions/upload-artifact@v4
+      with:
+        name: detox-artifacts
+        path: artifacts/
+```
+
+## Next Steps
+
+- [Security](/docs/publishing-deployment/security) — securing your CI/CD pipeline
+- [Performance](/docs/performance/react-performance) — performance testing in CI

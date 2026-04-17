@@ -174,4 +174,4 @@ const useOfflineMutation = () => {
 
 ## Next Steps
 
-→ Continue to [Module 7: Firebase & Backend](/docs/07-firebase-backend/authentication)
+→ Continue to [Module 7: Firebase & Backend](/docs/firebase-backend/authentication)

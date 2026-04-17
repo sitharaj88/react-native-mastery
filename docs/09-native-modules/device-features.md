@@ -185,4 +185,4 @@ const connectToDevice = async (device) => {
 
 ## Next Steps
 
-→ Continue to [Platform Features](/docs/09-native-modules/platform-features)
+→ Continue to [Platform Features](/docs/native-modules/platform-features)

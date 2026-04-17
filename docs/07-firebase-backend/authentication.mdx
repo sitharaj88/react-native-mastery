@@ -1,0 +1,326 @@
+---
+sidebar_position: 1
+title: Authentication
+description: Deep dive into authentication - identity, JWTs, OAuth 2.0, secure token storage, Firebase Auth, and biometrics
+---
+
+import {Diagram, AuthFlowDiagram, Callout, ComparisonCard, FeatureGrid} from '@site/src/components/Doc';
+
+# Authentication
+
+<div className="module-info">
+  <div className="module-info-item">
+    <div className="label">Module</div>
+    <div className="value">7 of 13</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Duration</div>
+    <div className="value">1 Week</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Difficulty</div>
+    <div className="value">Advanced</div>
+  </div>
+</div>
+
+## Identity 101 — two words, different jobs
+
+<FeatureGrid
+  columns={2}
+  features={[
+    { icon: '🆔', title: 'Authentication (AuthN)', description: '“Who are you?” — verifying identity. Email + password, SMS OTP, biometrics, OAuth. The answer is a user.' },
+    { icon: '🔑', title: 'Authorization (AuthZ)', description: '“What can you do?” — checking permissions. Roles, scopes, ACLs. The answer is allow/deny for a specific resource.' },
+  ]}
+/>
+
+**Mix these up and your security model collapses.** A login form authenticates. A "is this user an admin?" check authorizes. Both are needed; they are not the same.
+
+<Callout kind="danger" title="The one rule that protects users">
+Never store passwords on the client. Never store tokens in AsyncStorage. Never pass credentials as query parameters. These three mistakes account for the majority of real-world mobile auth breaches.
+</Callout>
+
+---
+
+## JSON Web Tokens — the industry standard
+
+A **JWT** is a compact, signed token that proves a claim about the user. It has three parts separated by dots:
+
+```
+eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ1c2VyXzQyIiwiZXhwIjoxNzMwMDAwMDAwfQ.sM8I...
+└───── header ────┘ └────────── payload ──────────┘ └── signature ──┘
+```
+
+1. **Header** — algorithm + token type. `{"alg": "HS256", "typ": "JWT"}`.
+2. **Payload** — the **claims** (user ID, expiration, scopes). Base64-encoded, **not encrypted** — anyone can read it.
+3. **Signature** — HMAC or RSA of header + payload using the server's secret. Guarantees the token wasn't tampered with.
+
+Standard claims you'll see:
+
+| Claim | Meaning |
+|-------|---------|
+| `sub` | Subject — the user ID |
+| `iss` | Issuer — who minted the token |
+| `aud` | Audience — who the token is for |
+| `exp` | Expiration time (Unix seconds) |
+| `iat` | Issued at |
+| `scope` / `scp` | Permitted actions |
+
+<Callout kind="warning" title="JWT payloads are NOT secret">
+Anyone who holds the token can base64-decode the payload and read every claim. Do **not** put secrets (PII, internal IDs, business logic) in the payload. Only put what the client legitimately needs to know.
+</Callout>
+
+### Access tokens vs refresh tokens
+
+A robust auth system uses **two tokens**, not one.
+
+<ComparisonCard
+  left={{
+    label: 'Access token',
+    title: 'Short-lived (5–15 min)',
+    variant: 'neutral',
+    points: [
+      'Sent with every API request',
+      'Short expiry limits damage if stolen',
+      'Stateless — server validates via signature',
+      'Stored in memory + secure storage',
+      'Contains scopes and user ID',
+    ],
+  }}
+  right={{
+    label: 'Refresh token',
+    title: 'Long-lived (days–months)',
+    variant: 'new',
+    points: [
+      'Sent only to /refresh endpoint',
+      'Used to mint new access tokens',
+      'Revocable server-side',
+      'Stored only in secure storage (never memory long)',
+      'Single-use rotation: each refresh returns a new refresh token',
+    ],
+  }}
+/>
+
+---
+
+## OAuth 2.0 — the flow diagram to memorize
+
+OAuth 2.0 is the protocol behind "Sign in with Google/Apple/Facebook". The mobile-safe variant is **Authorization Code flow with PKCE** (Proof Key for Code Exchange). PKCE prevents an attacker who intercepts the redirect from completing the flow.
+
+<Diagram title="OAuth 2.0 Authorization Code + PKCE" caption="The user authenticates with the provider. Your app never sees the credentials — only a short-lived code that it exchanges for tokens, with PKCE proving the requester is the original initiator.">
+  <AuthFlowDiagram />
+</Diagram>
+
+**Step-by-step:**
+
+1. **App generates a PKCE pair**: `code_verifier` (random 43–128 chars) and `code_challenge = SHA256(code_verifier)`.
+2. **App opens the provider's authorize URL** in a system browser (not a WebView — WebViews break SSO and fail Apple/Google review).
+3. **User authenticates with the provider**. App never sees the password.
+4. **Provider redirects back** to `myshop://auth/callback?code=abc123`.
+5. **App exchanges the code** at `/oauth/token`, sending the **code_verifier** to prove it's the same app that started the flow.
+6. **Provider returns** access + refresh tokens. App stores them securely.
+
+```ts title="expo-auth-session handles all of the above"
+import * as AuthSession from 'expo-auth-session';
+import * as WebBrowser from 'expo-web-browser';
+
+WebBrowser.maybeCompleteAuthSession();
+
+const discovery = {
+  authorizationEndpoint: 'https://accounts.google.com/o/oauth2/v2/auth',
+  tokenEndpoint: 'https://oauth2.googleapis.com/token',
+};
+
+export function useGoogleAuth() {
+  const [request, response, promptAsync] = AuthSession.useAuthRequest(
+    {
+      clientId: process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID!,
+      scopes: ['openid', 'email', 'profile'],
+      redirectUri: AuthSession.makeRedirectUri({scheme: 'myshop'}),
+      // PKCE happens automatically — usePKCE defaults to true
+    },
+    discovery,
+  );
+  return {request, response, signIn: promptAsync};
+}
+```
+
+---
+
+## Secure token storage — the non-negotiable
+
+<Callout kind="danger" title="AsyncStorage is NOT secure">
+AsyncStorage writes to plain files. On a rooted device or via a backup extraction, anyone can read its contents. **Never** store tokens, passwords, or API secrets there. Use the platform keystore via `expo-secure-store` or `react-native-keychain`.
+</Callout>
+
+```ts title="lib/secureStorage.ts"
+import * as SecureStore from 'expo-secure-store';
+
+const KEYS = {access: 'auth.access', refresh: 'auth.refresh'} as const;
+
+export const tokenStorage = {
+  async save(access: string, refresh: string) {
+    // iOS: Keychain (encrypted, sync'd if user opts in, survives reinstall)
+    // Android: EncryptedSharedPreferences (AES256-GCM)
+    await SecureStore.setItemAsync(KEYS.access, access);
+    await SecureStore.setItemAsync(KEYS.refresh, refresh, {
+      // Ensure refresh token requires device unlock
+      keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK,
+    });
+  },
+  async load() {
+    return {
+      access: await SecureStore.getItemAsync(KEYS.access),
+      refresh: await SecureStore.getItemAsync(KEYS.refresh),
+    };
+  },
+  async clear() {
+    await SecureStore.deleteItemAsync(KEYS.access);
+    await SecureStore.deleteItemAsync(KEYS.refresh);
+  },
+};
+```
+
+---
+
+## Firebase Authentication — the fastest path
+
+If your backend needs are modest, Firebase Auth gives you email/password, Apple, Google, phone OTP, and anonymous auth with ~50 lines of setup.
+
+```bash
+npx expo install @react-native-firebase/app @react-native-firebase/auth
+```
+
+```ts title="Email/password signup + signin"
+import auth from '@react-native-firebase/auth';
+
+export async function signUp(email: string, password: string) {
+  const cred = await auth().createUserWithEmailAndPassword(email, password);
+  await cred.user.sendEmailVerification();
+  return cred.user;
+}
+
+export async function signIn(email: string, password: string) {
+  const cred = await auth().signInWithEmailAndPassword(email, password);
+  return cred.user;
+}
+
+// onAuthStateChanged fires on login, logout, token refresh — subscribe at app root
+auth().onAuthStateChanged(user => useAuthStore.getState().setUser(user));
+```
+
+<Callout kind="tip" title="Firebase handles the hard parts for you">
+Refresh token rotation, secure storage, email verification, password reset flows, SDK-native biometric re-auth, and rate-limited brute-force protection come out of the box. Don't rebuild them.
+</Callout>
+
+---
+
+## Biometric authentication — step-up security, not a replacement
+
+Biometrics (Face ID, Touch ID, fingerprint) should be used as a **second factor** or a **local unlock** — not as a primary authentication method. The biometric doesn't prove identity to your server; it proves physical presence to the device.
+
+```ts
+import * as LocalAuthentication from 'expo-local-authentication';
+
+export async function unlockWithBiometrics(): Promise<boolean> {
+  const has = await LocalAuthentication.hasHardwareAsync();
+  const enrolled = await LocalAuthentication.isEnrolledAsync();
+  if (!has || !enrolled) return false;
+
+  const result = await LocalAuthentication.authenticateAsync({
+    promptMessage: 'Unlock MyShop',
+    fallbackLabel: 'Use passcode',
+    disableDeviceFallback: false,
+  });
+  return result.success;
+}
+```
+
+**Correct pattern:** user logs in with email + password → tokens saved to secure storage → on next launch, prompt biometric → if success, load tokens from secure storage → auto-login. The biometric gates **local access** to an already-authenticated session.
+
+---
+
+## Guarding routes — the navigator pattern
+
+Keep auth state **above** the navigators. Swap subtrees based on who's signed in — don't `navigation.navigate('Login')` from inside screens.
+
+```tsx title="RootNavigator.tsx"
+function RootNavigator() {
+  const user = useAuthStore(s => s.user);
+  const isLoading = useAuthStore(s => s.isLoading);
+
+  if (isLoading) return <SplashScreen />;
+
+  return (
+    <Stack.Navigator screenOptions={{headerShown: false}}>
+      {user ? (
+        <Stack.Screen name="Main" component={MainTabs} />
+      ) : (
+        <Stack.Screen name="Auth" component={AuthStack} />
+      )}
+    </Stack.Navigator>
+  );
+}
+```
+
+React Navigation handles the transition. When `user` becomes non-null, the Auth subtree unmounts (running cleanup) and the Main subtree mounts — no imperative navigation calls needed.
+
+---
+
+## Silent refresh — keeping sessions alive invisibly
+
+A 15-minute access token expires constantly. The user should never see it. Three rules:
+
+1. **Detect expiration before it fires** — check `exp` on every request; if within 60s of expiry, preemptively refresh.
+2. **Deduplicate concurrent refreshes** — if 5 requests all see an expired token at once, refresh **once** and queue the rest.
+3. **Rotate refresh tokens** — each `/refresh` call returns a **new** refresh token. Replay of the old one is evidence of theft and should revoke the session.
+
+```ts title="Deduplicated refresh in an Axios interceptor"
+let refreshPromise: Promise<string | null> | null = null;
+
+api.interceptors.response.use(
+  r => r,
+  async err => {
+    if (err.response?.status !== 401 || err.config._retried) throw err;
+    err.config._retried = true;
+
+    // All concurrent 401s share one refresh call
+    refreshPromise ??= doRefresh().finally(() => { refreshPromise = null; });
+    const newToken = await refreshPromise;
+    if (!newToken) {
+      await signOut();
+      throw err;
+    }
+    err.config.headers.Authorization = `Bearer ${newToken}`;
+    return api(err.config);
+  },
+);
+```
+
+---
+
+## Session timeout — when to force re-auth
+
+Three signals should trigger re-authentication even with a valid token:
+
+1. **Sensitive action** — viewing payment details, transferring funds, changing password. Require a fresh biometric or password.
+2. **Extended inactivity** — 30 min of no foreground activity. Lock the UI; require biometric to resume.
+3. **Refresh token revoked server-side** — `/refresh` returns 401. Sign out immediately.
+
+---
+
+## Key takeaways
+
+<Callout kind="info" title="What to remember">
+- **AuthN verifies identity; AuthZ checks permissions.** Different problems, different solutions.
+- **Two tokens**: short-lived access + long-lived refresh. Rotate refresh on every use.
+- **OAuth 2.0 Authorization Code + PKCE** is the only acceptable mobile OAuth flow. Use system browser, never WebView.
+- **Never** store tokens in AsyncStorage. Use expo-secure-store or react-native-keychain.
+- **Firebase Auth** is the fastest path for most apps; custom auth makes sense only when you have specific compliance needs.
+- **Biometrics are a local unlock**, not a server-side proof of identity.
+- **Guard routes by rendering different subtrees** based on auth state, not imperative navigation.
+- Implement **silent refresh** with request queuing and token rotation.
+</Callout>
+
+## Next steps
+
+→ Revisit [REST & GraphQL](/docs/networking-api/rest-graphql) to see how auth tokens flow through your networking layer, or explore [Clean Architecture](/docs/architecture/clean-architecture) to structure auth use-cases.

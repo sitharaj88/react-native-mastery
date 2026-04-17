@@ -317,4 +317,4 @@ Accordion.Item = ({ index, title, children }: AccordionItemProps) => {
 
 ## Next Steps
 
-→ Continue to [Module 3: React Native Core](/docs/03-react-native-core/architecture)
+→ Continue to [Module 3: React Native Core](/docs/react-native-core/architecture)

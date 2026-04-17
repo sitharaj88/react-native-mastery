@@ -1,0 +1,449 @@
+---
+title: Push Notifications
+sidebar_label: Push Notifications
+sidebar_position: 4
+description: FCM, APNs, and expo-notifications setup with foreground/background handling, rich notifications, and channels
+---
+
+import {Diagram, Callout} from '@site/src/components/Doc';
+
+# Push Notifications
+
+<div className="module-info">
+  <div className="module-info-item">
+    <div className="label">Duration</div>
+    <div className="value">4 Hours</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Level</div>
+    <div className="value">Advanced</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Prerequisites</div>
+    <div className="value">Native Modules, Firebase</div>
+  </div>
+</div>
+
+## Architecture Overview
+
+<Diagram title="Push notification delivery" caption="Your backend hands the payload to FCM/APNs, which delivers it to the device's notification center.">
+  <svg viewBox="0 0 760 260" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Push notification flow from server to device">
+    <defs>
+      <linearGradient id="pn-a" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stopColor="#FBBF24"/><stop offset="100%" stopColor="#F59E0B"/></linearGradient>
+      <linearGradient id="pn-b" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stopColor="#A78BFA"/><stop offset="100%" stopColor="#7C3AED"/></linearGradient>
+      <linearGradient id="pn-c" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stopColor="#34D399"/><stop offset="100%" stopColor="#059669"/></linearGradient>
+      <filter id="pn-sh"><feDropShadow dx="0" dy="6" stdDeviation="10" floodColor="#4F46E5" floodOpacity="0.15"/></filter>
+    </defs>
+    {[
+      {x:30,  g:'url(#pn-a)', l:'STEP 1', t:'Your Server', sub:'Build payload', icon:'⚙'},
+      {x:280, g:'url(#pn-b)', l:'STEP 2', t:'FCM / APNs', sub:'Platform gateway', icon:'☁'},
+      {x:530, g:'url(#pn-c)', l:'STEP 3', t:'User Device', sub:'Display & handle', icon:'📱'},
+    ].map((c,i)=>(
+      <g key={i} filter="url(#pn-sh)">
+        <rect x={c.x} y="50" width="200" height="140" rx="16" fill={c.g}/>
+        <text x={c.x+100} y="80" textAnchor="middle" fill="white" fontSize="10" fontWeight="700" letterSpacing="0.1em">{c.l}</text>
+        <text x={c.x+100} y="118" textAnchor="middle" fill="white" fontSize="32">{c.icon}</text>
+        <text x={c.x+100} y="150" textAnchor="middle" fill="white" fontSize="16" fontWeight="800">{c.t}</text>
+        <text x={c.x+100} y="170" textAnchor="middle" fill="white" fontSize="11.5" opacity="0.9">{c.sub}</text>
+      </g>
+    ))}
+    <g stroke="#94A3B8" strokeWidth="2" fill="none" strokeLinecap="round">
+      <line x1="234" y1="120" x2="274" y2="120"/><polyline points="267,114 276,120 267,126"/>
+      <line x1="484" y1="120" x2="524" y2="120"/><polyline points="517,114 526,120 517,126"/>
+    </g>
+    <text x="380" y="225" textAnchor="middle" fill="#64748B" fontSize="11">Deep link • Tap handler • Analytics</text>
+  </svg>
+</Diagram>
+
+## Setup with React Native Firebase
+
+```bash
+npm install @react-native-firebase/app @react-native-firebase/messaging
+cd ios && pod install
+```
+
+### iOS Configuration
+
+```xml
+<!-- ios/YourApp/Info.plist — add background modes -->
+<key>UIBackgroundModes</key>
+<array>
+  <string>remote-notification</string>
+</array>
+```
+
+Enable Push Notifications in Xcode → Signing & Capabilities.
+
+### Android Configuration
+
+```groovy
+// android/app/build.gradle
+apply plugin: 'com.google.gms.google-services'
+
+// android/build.gradle
+dependencies {
+    classpath 'com.google.gms:google-services:4.4.0'
+}
+```
+
+## Permission Request
+
+```typescript
+import messaging from '@react-native-firebase/messaging';
+import { Platform, Alert } from 'react-native';
+
+async function requestNotificationPermission(): Promise<boolean> {
+  if (Platform.OS === 'android' && Platform.Version >= 33) {
+    // Android 13+ requires runtime permission
+    const { PermissionsAndroid } = require('react-native');
+    const granted = await PermissionsAndroid.request(
+      PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS,
+    );
+    return granted === PermissionsAndroid.RESULTS.GRANTED;
+  }
+
+  // iOS permission
+  const authStatus = await messaging().requestPermission();
+  return (
+    authStatus === messaging.AuthorizationStatus.AUTHORIZED ||
+    authStatus === messaging.AuthorizationStatus.PROVISIONAL
+  );
+}
+```
+
+## FCM Token Management
+
+```typescript
+async function getFCMToken(): Promise<string | null> {
+  try {
+    // Check if APNs token is available (iOS only)
+    if (Platform.OS === 'ios') {
+      const apnsToken = await messaging().getAPNSToken();
+      if (!apnsToken) {
+        console.warn('APNs token not yet available');
+        return null;
+      }
+    }
+
+    const token = await messaging().getToken();
+    console.log('FCM Token:', token);
+    
+    // Send token to your backend
+    await api.registerDeviceToken(token);
+    
+    return token;
+  } catch (error) {
+    console.error('Failed to get FCM token:', error);
+    return null;
+  }
+}
+
+// Listen for token refresh
+function useTokenRefresh() {
+  useEffect(() => {
+    const unsubscribe = messaging().onTokenRefresh(async (newToken) => {
+      await api.registerDeviceToken(newToken);
+    });
+    return unsubscribe;
+  }, []);
+}
+```
+
+## Handling Notifications
+
+### Three App States
+
+| State | Handler | User Interaction |
+|-------|---------|-----------------|
+| **Foreground** | `onMessage` | App is visible, show in-app alert |
+| **Background** | `setBackgroundMessageHandler` | Notification shown by OS, handle tap |
+| **Killed/Quit** | `getInitialNotification` | App launched from notification tap |
+
+### Implementation
+
+```typescript
+import messaging, { FirebaseMessagingTypes } from '@react-native-firebase/messaging';
+
+// 1. Foreground — app is open and visible
+function useForegroundNotifications() {
+  useEffect(() => {
+    const unsubscribe = messaging().onMessage(async (remoteMessage) => {
+      console.log('Foreground notification:', remoteMessage);
+      
+      // Show in-app notification (system won't show it automatically)
+      showInAppNotification({
+        title: remoteMessage.notification?.title ?? '',
+        body: remoteMessage.notification?.body ?? '',
+        data: remoteMessage.data,
+      });
+    });
+    return unsubscribe;
+  }, []);
+}
+
+// 2. Background — register in index.js (outside component tree)
+messaging().setBackgroundMessageHandler(async (remoteMessage) => {
+  console.log('Background message:', remoteMessage);
+  // Process data-only messages, update badges, etc.
+});
+
+// 3. Killed/Quit — check on app launch
+async function handleInitialNotification(navigate: NavigateFunction) {
+  const initialNotification = await messaging().getInitialNotification();
+  if (initialNotification) {
+    handleNotificationNavigation(initialNotification, navigate);
+  }
+}
+
+// 4. Background tap — user tapped the notification
+function useNotificationOpenedApp(navigate: NavigateFunction) {
+  useEffect(() => {
+    const unsubscribe = messaging().onNotificationOpenedApp((remoteMessage) => {
+      handleNotificationNavigation(remoteMessage, navigate);
+    });
+    return unsubscribe;
+  }, [navigate]);
+}
+
+// Deep link handler
+function handleNotificationNavigation(
+  message: FirebaseMessagingTypes.RemoteMessage,
+  navigate: NavigateFunction,
+) {
+  const { type, id } = message.data ?? {};
+  
+  switch (type) {
+    case 'order_update':
+      navigate('OrderDetails', { orderId: id });
+      break;
+    case 'chat_message':
+      navigate('Chat', { conversationId: id });
+      break;
+    case 'promotion':
+      navigate('Promotion', { promoId: id });
+      break;
+    default:
+      navigate('Home');
+  }
+}
+```
+
+## Android Notification Channels
+
+Required for Android 8.0+ (API 26). Create channels before sending notifications.
+
+```typescript
+import notifee, { AndroidImportance } from '@notifee/react-native';
+
+async function createNotificationChannels() {
+  await notifee.createChannel({
+    id: 'orders',
+    name: 'Order Updates',
+    description: 'Notifications about your order status',
+    importance: AndroidImportance.HIGH,
+    sound: 'default',
+    vibration: true,
+  });
+
+  await notifee.createChannel({
+    id: 'messages',
+    name: 'Messages',
+    description: 'Chat messages from other users',
+    importance: AndroidImportance.HIGH,
+    sound: 'message_sound',
+  });
+
+  await notifee.createChannel({
+    id: 'promotions',
+    name: 'Promotions & Offers',
+    description: 'Special deals and promotions',
+    importance: AndroidImportance.LOW,
+  });
+}
+```
+
+## Rich Notifications
+
+### With Notifee
+
+```bash
+npm install @notifee/react-native
+```
+
+```typescript
+import notifee, { AndroidStyle } from '@notifee/react-native';
+
+// Display rich notification with image
+async function showRichNotification(title: string, body: string, imageUrl: string) {
+  await notifee.displayNotification({
+    title: `<b>${title}</b>`, // Supports basic HTML on Android
+    body,
+    android: {
+      channelId: 'orders',
+      largeIcon: imageUrl,
+      style: {
+        type: AndroidStyle.BIGPICTURE,
+        picture: imageUrl,
+      },
+      pressAction: { id: 'default' },
+      actions: [
+        { title: 'View Order', pressAction: { id: 'view' } },
+        { title: 'Dismiss', pressAction: { id: 'dismiss' } },
+      ],
+    },
+    ios: {
+      attachments: [{ url: imageUrl }],
+      categoryId: 'order_update',
+    },
+  });
+}
+
+// Handle notification action press
+notifee.onForegroundEvent(({ type, detail }) => {
+  if (type === EventType.ACTION_PRESS) {
+    switch (detail.pressAction?.id) {
+      case 'view':
+        navigate('OrderDetails', { orderId: detail.notification?.data?.orderId });
+        break;
+      case 'dismiss':
+        // Just dismiss
+        break;
+    }
+  }
+});
+```
+
+## Badge Management
+
+```typescript
+import notifee from '@notifee/react-native';
+
+// Set badge count
+async function updateBadgeCount(count: number) {
+  await notifee.setBadgeCount(count);
+}
+
+// Increment badge
+async function incrementBadge() {
+  const current = await notifee.getBadgeCount();
+  await notifee.setBadgeCount(current + 1);
+}
+
+// Clear badge when app opens
+function useClearBadge() {
+  useEffect(() => {
+    notifee.setBadgeCount(0);
+  }, []);
+}
+```
+
+## Topic Subscriptions
+
+```typescript
+// Subscribe to topics for targeted push
+async function subscribeToTopics(userId: string, preferences: UserPreferences) {
+  // Everyone gets general updates
+  await messaging().subscribeToTopic('general');
+  
+  // User-specific topic
+  await messaging().subscribeToTopic(`user_${userId}`);
+  
+  // Preference-based topics
+  if (preferences.orderUpdates) {
+    await messaging().subscribeToTopic('order_updates');
+  }
+  if (preferences.promotions) {
+    await messaging().subscribeToTopic('promotions');
+  }
+}
+
+// Unsubscribe
+async function unsubscribeFromTopic(topic: string) {
+  await messaging().unsubscribeFromTopic(topic);
+}
+```
+
+## Expo Notifications (Expo)
+
+```bash
+npx expo install expo-notifications expo-device
+```
+
+```typescript
+import * as Notifications from 'expo-notifications';
+import * as Device from 'expo-device';
+
+// Configure notification behavior
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowAlert: true,
+    shouldPlaySound: true,
+    shouldSetBadge: true,
+  }),
+});
+
+async function registerForPushNotifications(): Promise<string | undefined> {
+  if (!Device.isDevice) {
+    alert('Push notifications require a physical device');
+    return;
+  }
+
+  const { status: existingStatus } = await Notifications.getPermissionsAsync();
+  let finalStatus = existingStatus;
+
+  if (existingStatus !== 'granted') {
+    const { status } = await Notifications.requestPermissionsAsync();
+    finalStatus = status;
+  }
+
+  if (finalStatus !== 'granted') return;
+
+  const token = await Notifications.getExpoPushTokenAsync({
+    projectId: 'your-expo-project-id',
+  });
+
+  return token.data;
+}
+```
+
+## Server-Side Payload
+
+```typescript
+// Backend: send via Firebase Admin SDK
+import * as admin from 'firebase-admin';
+
+async function sendPushNotification(
+  token: string,
+  title: string,
+  body: string,
+  data: Record<string, string>,
+) {
+  await admin.messaging().send({
+    token,
+    notification: { title, body },
+    data,
+    android: {
+      priority: 'high',
+      notification: {
+        channelId: 'orders',
+        clickAction: 'FLUTTER_NOTIFICATION_CLICK',
+      },
+    },
+    apns: {
+      headers: { 'apns-priority': '10' },
+      payload: {
+        aps: {
+          badge: 1,
+          sound: 'default',
+          'content-available': 1,
+        },
+      },
+    },
+  });
+}
+```
+
+## Next Steps
+
+- [Internationalization](/docs/native-modules/internationalization) — localizing notification content
+- [Security](/docs/publishing-deployment/security) — securing push token transmission

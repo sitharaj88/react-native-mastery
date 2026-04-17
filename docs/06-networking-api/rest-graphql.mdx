@@ -1,0 +1,386 @@
+---
+sidebar_position: 1
+title: REST & GraphQL
+description: Deep dive into HTTP networking, REST architecture, GraphQL, caching strategies, and the libraries that make them production-grade
+---
+
+import {Diagram, NetworkingDiagram, Callout, ComparisonCard, FeatureGrid, LibraryGrid} from '@site/src/components/Doc';
+
+# REST & GraphQL Networking
+
+<div className="module-info">
+  <div className="module-info-item">
+    <div className="label">Module</div>
+    <div className="value">6 of 13</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Duration</div>
+    <div className="value">1 Week</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Difficulty</div>
+    <div className="value">Intermediate</div>
+  </div>
+</div>
+
+## Why networking is harder than it looks
+
+A mobile app's network layer must cope with realities a server never faces: **flaky connections**, **tiny battery budgets**, **offline gaps**, **aggressive OS background killers**, and **users who switch cell towers mid-request**. The naive `fetch(url).then(r => r.json())` call works until it doesn't — and then your 5-star app review drops to 1 star.
+
+A production networking stack handles **caching, deduplication, retries with backoff, cancellation, authentication, offline queueing, and optimistic updates**. In 2025, you don't build this from scratch — you compose **TanStack Query** (cache + lifecycle) with **Axios or fetch** (transport) for REST, or **Apollo/urql** for GraphQL.
+
+<Callout kind="tip" title="The core insight">
+**The HTTP call is the easy part.** Everything around it — when to fetch, whether to use cached data, how to handle errors, how to retry, when to invalidate — is the hard part. That's what a good library gives you.
+</Callout>
+
+---
+
+## REST — the pragmatic default
+
+REST is an architectural style built on HTTP. Its constraints — **stateless requests**, **resource-oriented URLs**, **standard methods (GET/POST/PUT/DELETE/PATCH)** — make it cacheable, scalable, and debuggable with any HTTP tool.
+
+### Anatomy of a REST request
+
+```http
+GET /api/v1/products?category=shoes&sort=price HTTP/1.1
+Host: api.myshop.com
+Authorization: Bearer eyJhbGc...
+Accept: application/json
+```
+
+**Four things every REST call carries:**
+
+1. **Method** — GET (read), POST (create), PUT (replace), PATCH (partial update), DELETE (remove). Semantics matter: middleboxes, caches, and CDNs depend on them.
+2. **URL** — identifies the resource. Good REST APIs are **noun-based** (`/products/42`) not verb-based (`/getProduct?id=42`).
+3. **Headers** — metadata: auth token, content negotiation, tracing IDs. `Authorization` is the most important one you'll set.
+4. **Body** — the payload (on POST/PUT/PATCH). Usually JSON.
+
+### Status codes that matter on mobile
+
+| Code | Meaning | Mobile handling |
+|------|---------|----------------|
+| `200 OK` | Success | Happy path |
+| `201 Created` | Resource created | Often returns the new resource in body |
+| `204 No Content` | Success, no body | Don't try to `.json()` — it'll throw |
+| `304 Not Modified` | Cache is still valid | Use cached value, no refetch needed |
+| `400 Bad Request` | Client sent garbage | **Don't retry** — show an error to the user |
+| `401 Unauthorized` | Token missing/expired | Trigger token refresh, then retry once |
+| `403 Forbidden` | Token valid but no access | **Don't retry** — show "no access" state |
+| `404 Not Found` | Resource gone | Navigate back, don't retry |
+| `409 Conflict` | Edit conflict | Merge UI or reload latest |
+| `429 Too Many Requests` | Rate-limited | Back off per `Retry-After` header |
+| `5xx` | Server error | Retry with exponential backoff, then fail gracefully |
+
+<Callout kind="warning" title="The most common REST mistake in RN">
+Treating every non-200 as a generic "error". A 401 and a 500 require very different actions. Always branch on status code and handle 401 with token refresh before surfacing an error to the UI.
+</Callout>
+
+---
+
+## Axios + TanStack Query — the 2025 REST stack
+
+**Axios** handles the HTTP call (with interceptors for auth, retries, tracing). **TanStack Query** handles everything around the call (caching, deduplication, lifecycle, refetching, optimistic updates).
+
+```bash
+npm install axios @tanstack/react-query
+```
+
+### A production-ready API client
+
+```ts title="lib/api.ts"
+import axios, {AxiosError, AxiosInstance} from 'axios';
+import {useAuthStore} from '@/stores/useAuthStore';
+
+export const api: AxiosInstance = axios.create({
+  baseURL: process.env.EXPO_PUBLIC_API_URL,
+  timeout: 15_000, // never hang a mobile user indefinitely
+  headers: {'Content-Type': 'application/json'},
+});
+
+// Request interceptor — attach auth token automatically
+api.interceptors.request.use(config => {
+  const token = useAuthStore.getState().accessToken;
+  if (token) config.headers.Authorization = `Bearer ${token}`;
+  // Add a trace ID so backend logs map to client logs
+  config.headers['X-Trace-Id'] = crypto.randomUUID();
+  return config;
+});
+
+// Response interceptor — refresh on 401, back off on 429
+let refreshing: Promise<string | null> | null = null;
+
+api.interceptors.response.use(
+  r => r,
+  async (error: AxiosError) => {
+    const original = error.config;
+    if (!original || original.headers['X-Retried']) throw error;
+
+    if (error.response?.status === 401) {
+      // Deduplicate concurrent refresh attempts
+      refreshing ??= useAuthStore.getState().refresh();
+      const newToken = await refreshing;
+      refreshing = null;
+      if (!newToken) throw error;
+      original.headers.Authorization = `Bearer ${newToken}`;
+      original.headers['X-Retried'] = '1';
+      return api(original);
+    }
+
+    if (error.response?.status === 429) {
+      const wait = Number(error.response.headers['retry-after'] ?? 1) * 1000;
+      await new Promise(r => setTimeout(r, wait));
+      original.headers['X-Retried'] = '1';
+      return api(original);
+    }
+
+    throw error;
+  },
+);
+```
+
+### The cache lifecycle — the concept that changes everything
+
+TanStack Query caches every request by a `queryKey`. Each cache entry moves through four states. Understanding this single diagram saves weeks of debugging.
+
+<Diagram title="Query cache lifecycle" caption="Queries are fresh, then stale, then inactive, then garbage-collected. Every transition is configurable.">
+  <NetworkingDiagram />
+</Diagram>
+
+**Concrete example:**
+
+```ts
+const {data} = useQuery({
+  queryKey: ['product', id],     // cache key
+  queryFn: () => api.get(`/products/${id}`).then(r => r.data),
+  staleTime: 60_000,              // fresh for 1 minute after fetch
+  gcTime: 5 * 60_000,             // keep in cache 5 min after last observer
+});
+```
+
+- **User opens product 42**: queryFn runs, data goes into cache. State = `fresh`.
+- **User goes back, opens product 42 again 30s later**: still fresh → **no network call**, instant render.
+- **User returns 2 minutes later**: entry is stale → data renders instantly from cache, queryFn runs in **background** to refresh.
+- **User doesn't visit that product for 5 more minutes**: no observers + gcTime elapsed → entry dropped from cache.
+
+This is what a modern app feels like: **instant navigation, invisible background syncs, no redundant calls**.
+
+### Queries, mutations, and invalidation
+
+```tsx title="ProductScreen.tsx"
+import {useQuery, useMutation, useQueryClient} from '@tanstack/react-query';
+import {api} from '@/lib/api';
+
+export function ProductScreen({id}: {id: string}) {
+  const qc = useQueryClient();
+
+  // READ — automatically cached, deduplicated, refetched
+  const {data: product, isLoading} = useQuery({
+    queryKey: ['product', id],
+    queryFn: () => api.get(`/products/${id}`).then(r => r.data),
+  });
+
+  // WRITE — mutation with automatic cache invalidation
+  const favorite = useMutation({
+    mutationFn: () => api.post(`/products/${id}/favorite`),
+    onSuccess: () => {
+      // Mark anything depending on this product as stale
+      qc.invalidateQueries({queryKey: ['product', id]});
+      qc.invalidateQueries({queryKey: ['favorites']});
+    },
+  });
+
+  if (isLoading) return <ActivityIndicator />;
+  return (
+    <>
+      <Text>{product.name}</Text>
+      <Button title="Favorite" onPress={() => favorite.mutate()} />
+    </>
+  );
+}
+```
+
+### Optimistic updates — making the UI feel instant
+
+Network round-trips are slow on mobile (100–2000ms). Optimistic updates make the UI respond **immediately** while the network catches up.
+
+```ts
+const favorite = useMutation({
+  mutationFn: () => api.post(`/products/${id}/favorite`),
+  // Runs BEFORE the network call
+  onMutate: async () => {
+    await qc.cancelQueries({queryKey: ['product', id]});
+    const previous = qc.getQueryData(['product', id]);
+    // Optimistically update the cache
+    qc.setQueryData(['product', id], (old: Product) => ({...old, favorited: true}));
+    return {previous}; // rollback context
+  },
+  onError: (_err, _vars, ctx) => {
+    // Rollback on failure
+    qc.setQueryData(['product', id], ctx?.previous);
+  },
+  onSettled: () => qc.invalidateQueries({queryKey: ['product', id]}),
+});
+```
+
+---
+
+## GraphQL — when to reach for it
+
+GraphQL is a **query language for APIs**. Instead of hitting many REST endpoints and merging the results client-side, you send one query describing **exactly** the data shape you need, and the server returns it.
+
+### The three wins
+
+<FeatureGrid
+  columns={3}
+  features={[
+    { icon: '🎯', title: 'Precise payloads', description: 'Ask only for the fields you need. Critical on mobile where every byte costs battery and time.' },
+    { icon: '🔄', title: 'One round-trip', description: 'Fetch product + reviews + similar items in a single query. Latency collapses compared to REST.' },
+    { icon: '📐', title: 'Schema-driven types', description: 'The schema IS the contract. Codegen produces typed client hooks, catching bugs at compile time.' },
+  ]}
+/>
+
+### A first query with Apollo Client
+
+```bash
+npm install @apollo/client graphql
+```
+
+```ts title="lib/apollo.ts"
+import {ApolloClient, InMemoryCache, createHttpLink} from '@apollo/client';
+import {setContext} from '@apollo/client/link/context';
+
+const authLink = setContext((_, {headers}) => {
+  const token = useAuthStore.getState().accessToken;
+  return {headers: {...headers, Authorization: token ? `Bearer ${token}` : ''}};
+});
+
+const httpLink = createHttpLink({uri: 'https://api.myshop.com/graphql'});
+
+export const apollo = new ApolloClient({
+  link: authLink.concat(httpLink),
+  cache: new InMemoryCache(), // normalized cache: one object per ID
+});
+```
+
+```tsx title="ProductScreen.tsx — with codegen'd hook"
+import {gql, useQuery} from '@apollo/client';
+
+const PRODUCT_QUERY = gql`
+  query Product($id: ID!) {
+    product(id: $id) {
+      id
+      name
+      price
+      reviews(first: 5) { id rating body }
+      similar(first: 4) { id name price }
+    }
+  }
+`;
+
+export function ProductScreen({id}: {id: string}) {
+  const {data, loading} = useQuery(PRODUCT_QUERY, {variables: {id}});
+  // One call, all the data. The cache normalizes by id so nested objects dedupe.
+}
+```
+
+### REST vs GraphQL — when to pick which
+
+<ComparisonCard
+  left={{
+    label: 'Pick REST',
+    title: 'When REST wins',
+    variant: 'neutral',
+    points: [
+      'Simple CRUD domains (products, users, orders)',
+      'Public APIs with CDN caching',
+      'File uploads and binary payloads',
+      'Small teams, small apps — simpler ops',
+      'Most existing backends speak REST already',
+    ],
+  }}
+  right={{
+    label: 'Pick GraphQL',
+    title: 'When GraphQL wins',
+    variant: 'new',
+    points: [
+      'Rich relational data with many joins',
+      'Multiple clients (web + iOS + Android) wanting different fields',
+      'Real-time subscriptions',
+      'Strong typing / schema-first workflows',
+      'Reducing over-fetching critical for mobile bandwidth',
+    ],
+  }}
+/>
+
+---
+
+## Request cancellation — don\'t render stale data
+
+On mobile, users swipe away from screens constantly. Your network code must **cancel** the now-useless request or you'll render data for a screen that isn't visible anymore.
+
+```ts
+// With fetch — AbortController
+const controller = new AbortController();
+fetch(url, {signal: controller.signal});
+controller.abort(); // cancels
+
+// With Axios
+const cancel = new AbortController();
+api.get('/data', {signal: cancel.signal});
+cancel.abort();
+
+// TanStack Query cancels automatically when the component unmounts —
+// if your queryFn respects the signal:
+useQuery({
+  queryKey: ['x'],
+  queryFn: ({signal}) => api.get('/x', {signal}).then(r => r.data),
+});
+```
+
+---
+
+## Error handling — four categories, four responses
+
+<FeatureGrid
+  columns={2}
+  features={[
+    { icon: '🌐', title: 'Network errors', description: 'No connectivity, DNS failure, TLS. Retry with backoff; queue writes for when online returns.' },
+    { icon: '⏱️', title: 'Timeout errors', description: 'The request took too long. Treat similar to network; surface "slow network" UX on subsequent attempts.' },
+    { icon: '🔐', title: 'Auth errors (401)', description: 'Refresh the token once, retry. If refresh also fails, log the user out and navigate to login.' },
+    { icon: '💥', title: 'Logic errors (4xx/5xx)', description: 'Surface a user-friendly message. Log the trace ID to Sentry so you can find the request in backend logs.' },
+  ]}
+/>
+
+---
+
+## The full 2025 networking stack
+
+<LibraryGrid
+  columns={2}
+  libraries={[
+    {icon:'🌐', name:'Axios', tagline:'Promise-based HTTP client', description:'Interceptors, cancellation, typed responses. The default REST transport.', tags:['REST','transport'], install:'npm i axios', url:'https://axios-http.com/', stars:'105k', recommended:true},
+    {icon:'📡', name:'TanStack Query', tagline:'Server state cache', description:'Caching, deduplication, background refetching, optimistic updates. Never skip this.', tags:['cache','state'], install:'npm i @tanstack/react-query', url:'https://tanstack.com/query', stars:'44k', recommended:true},
+    {icon:'🚀', name:'Apollo Client', tagline:'GraphQL with normalized cache', description:'The heavyweight GraphQL client. Fragments, pagination, subscriptions.', tags:['graphql','cache'], install:'npm i @apollo/client graphql', url:'https://www.apollographql.com/docs/react/', stars:'19k'},
+    {icon:'⚡', name:'urql', tagline:'Lightweight GraphQL', description:'Exchange pipeline, tree-shakeable, simpler than Apollo.', tags:['graphql'], install:'npm i urql graphql', url:'https://formidable.com/open-source/urql/', stars:'9k'},
+    {icon:'🛰️', name:'MSW', tagline:'Network-level mocking', description:'Intercept REST/GraphQL for tests, Storybook, and dev. The same mocks work across environments.', tags:['testing'], install:'npm i -D msw', url:'https://mswjs.io/', stars:'16k', recommended:true},
+    {icon:'🔌', name:'Relay', tagline:'Meta\'s GraphQL framework', description:'Compile-time fragment masking and type safety. Steep learning curve, unmatched at scale.', tags:['graphql','enterprise'], install:'npm i react-relay', url:'https://relay.dev/', stars:'18k'},
+  ]}
+/>
+
+---
+
+## Key takeaways
+
+<Callout kind="info" title="What to remember">
+- The HTTP call is 10% of networking; **caching, lifecycle, and error handling are the other 90%**.
+- Compose **Axios/fetch (transport) + TanStack Query (cache)** for REST — or **Apollo/urql** for GraphQL.
+- Learn the **cache lifecycle**: fresh → stale → inactive → GC. Configure `staleTime` and `gcTime` per query.
+- Always **cancel in-flight requests** when the user navigates away.
+- Use **interceptors** to attach auth, trace IDs, and handle 401 refresh centrally.
+- Implement **optimistic updates** for mutations that should feel instant.
+- **GraphQL shines** for deeply relational data and multiple client surfaces; REST is fine for CRUD and simple APIs.
+</Callout>
+
+## Next steps
+
+→ Continue to [Advanced Networking](/docs/networking-api/advanced-networking) for offline-first patterns, background sync, and WebSocket integration.

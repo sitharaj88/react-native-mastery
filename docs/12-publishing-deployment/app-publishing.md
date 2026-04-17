@@ -159,4 +159,4 @@ eas credentials --platform ios
 
 ## Next Steps
 
-→ Continue to [Operations](/docs/12-publishing-deployment/operations)
+→ Continue to [Operations](/docs/publishing-deployment/operations)

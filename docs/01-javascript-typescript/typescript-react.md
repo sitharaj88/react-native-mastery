@@ -284,4 +284,4 @@ Always commit lock files (`package-lock.json` or `yarn.lock`) to ensure reproduc
 
 ## Next Steps
 
-→ Continue to [Module 2: React Fundamentals](/docs/02-react-fundamentals/core-concepts)
+→ Continue to [Module 2: React Fundamentals](/docs/react-fundamentals/core-concepts)

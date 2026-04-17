@@ -181,4 +181,4 @@ jobs:
 
 ## Next Steps
 
-→ Continue to [Module 11: Performance](/docs/11-performance/react-performance)
+→ Continue to [Module 11: Performance](/docs/performance/react-performance)

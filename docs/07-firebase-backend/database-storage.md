@@ -162,4 +162,4 @@ useEffect(() => {
 
 ## Next Steps
 
-→ Continue to [Services](/docs/07-firebase-backend/services)
+→ Continue to [Services](/docs/firebase-backend/services)

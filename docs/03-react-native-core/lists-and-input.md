@@ -258,4 +258,4 @@ useEffect(() => {
 
 ## Next Steps
 
-→ Continue to [Platform APIs](/docs/03-react-native-core/platform-apis)
+→ Continue to [Platform APIs](/docs/react-native-core/platform-apis)

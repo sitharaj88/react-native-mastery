@@ -1,0 +1,365 @@
+---
+sidebar_position: 1
+title: React Navigation
+description: Deep dive into React Navigation — navigators, params, deep links, and the mental model behind enterprise-grade routing
+---
+
+import {Diagram, NavigationStackDiagram, Callout, ComparisonCard, FeatureGrid} from '@site/src/components/Doc';
+
+# React Navigation
+
+<div className="module-info">
+  <div className="module-info-item">
+    <div className="label">Module</div>
+    <div className="value">4 of 13</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Duration</div>
+    <div className="value">1 Week</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Difficulty</div>
+    <div className="value">Intermediate</div>
+  </div>
+</div>
+
+## Why navigation is the backbone of your app
+
+Navigation is the **structural spine** of a mobile app. It decides what the user sees, what gestures do, how the back button behaves, how deep links open, how push notifications route, and how the OS scrubs your app's UI in the task switcher. Get it wrong and every screen becomes a battleground of workarounds.
+
+React Navigation is the **de-facto standard**: JS-based, fully themeable, deeply integrated with Expo, and backed by a JSON serializable **state tree** you can inspect and persist.
+
+<Callout kind="tip" title="One mental shift to make now">
+Navigation state is just another state tree. It lives in JavaScript, it has a shape, it can be read, written, and serialized. Once you internalize that, everything else — deep links, auth flows, modals — becomes simple data transformations.
+</Callout>
+
+---
+
+## The three navigator types
+
+React Navigation gives you three primary navigators. Almost every app combines them into a nested tree.
+
+<FeatureGrid
+  columns={3}
+  features={[
+    { icon: '📚', title: 'Stack Navigator', description: 'Push/pop screens like a stack of cards. Each push animates from right; back pops. The most common pattern.' },
+    { icon: '🗂️', title: 'Tab Navigator', description: 'Bottom (or top) tabs that switch between parallel sections. Each tab keeps its own navigation history.' },
+    { icon: '📂', title: 'Drawer Navigator', description: 'A side-drawer that slides in. Good for apps with 7+ top-level sections or rarely-used admin surfaces.' },
+  ]}
+/>
+
+### Stack navigators come in two flavors
+
+<ComparisonCard
+  left={{
+    label: 'JS implementation',
+    title: '@react-navigation/stack',
+    variant: 'neutral',
+    points: [
+      'Pure JS / Animated API',
+      'Fully customizable transitions',
+      'Slower on low-end devices',
+      'Works on Web without extras',
+      'Pick this only if you need a custom transition native-stack can\'t do',
+    ],
+  }}
+  right={{
+    label: 'Native implementation',
+    title: '@react-navigation/native-stack',
+    variant: 'new',
+    points: [
+      'Uses real native stack (UINavigationController / Fragments)',
+      'Zero-cost gestures handled by the OS',
+      'Best perceived performance',
+      'Transitions match each platform perfectly',
+      'Recommended default since RN 0.68',
+    ],
+  }}
+/>
+
+---
+
+## The navigation tree — nested navigators
+
+Real apps don't have a single navigator; they have a **tree**. A typical e-commerce app:
+
+<Diagram title="Nested navigator tree" caption="Each navigator owns its own state and history. Deep links resolve into a specific path through the tree.">
+  <NavigationStackDiagram />
+</Diagram>
+
+Reading this diagram:
+
+- The **Root Native Stack** contains everything and handles **modals** (anything that should appear above tabs).
+- The Root decides whether to show the **Auth Stack** (login/register) or the **Main Tabs** (logged-in app), based on the auth state.
+- The Main Tabs have **four parallel histories** — one per tab. Switching from Cart back to Home doesn't reset Home.
+- Each tab owns its own **Stack Navigator** so screens pushed in one tab never interfere with another.
+
+This structure is the backbone of virtually every production RN app. Learn it once and you'll recognize it everywhere.
+
+---
+
+## Setup and your first navigator
+
+```bash
+npm install @react-navigation/native @react-navigation/native-stack
+npx expo install react-native-screens react-native-safe-area-context
+```
+
+```tsx title="App.tsx"
+import {NavigationContainer} from '@react-navigation/native';
+import {createNativeStackNavigator} from '@react-navigation/native-stack';
+
+// Typed route params — crucial for type-safe navigation.navigate()
+type RootStackParamList = {
+  Home: undefined;
+  Product: {id: string; from?: 'search' | 'category'};
+  Profile: {userId: string};
+};
+
+const Stack = createNativeStackNavigator<RootStackParamList>();
+
+export default function App() {
+  return (
+    // One NavigationContainer per app — it holds the whole navigation tree.
+    <NavigationContainer>
+      <Stack.Navigator
+        screenOptions={{
+          headerStyle: {backgroundColor: '#4F46E5'},
+          headerTintColor: '#fff',
+          headerTitleStyle: {fontWeight: '700'},
+        }}>
+        <Stack.Screen name="Home" component={HomeScreen} options={{title: 'My Shop'}} />
+        <Stack.Screen name="Product" component={ProductScreen} />
+        <Stack.Screen name="Profile" component={ProfileScreen} />
+      </Stack.Navigator>
+    </NavigationContainer>
+  );
+}
+```
+
+### Navigating — three operations to know
+
+```tsx
+import {useNavigation} from '@react-navigation/native';
+import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
+
+type Nav = NativeStackNavigationProp<RootStackParamList>;
+
+function HomeScreen() {
+  const navigation = useNavigation<Nav>();
+
+  return (
+    <>
+      {/* push — always adds to the stack, even if the route already exists */}
+      <Button title="Open product" onPress={() => navigation.push('Product', {id: '42'})} />
+
+      {/* navigate — jumps to existing instance or pushes a new one */}
+      <Button title="Go to profile" onPress={() => navigation.navigate('Profile', {userId: 'me'})} />
+
+      {/* replace — swaps the current screen (used for post-login redirects) */}
+      <Button title="Log in" onPress={() => navigation.replace('Home')} />
+    </>
+  );
+}
+```
+
+<Callout kind="tip" title="push vs navigate — the subtle but important difference">
+`navigate('Profile')` will **focus** an existing Profile in the stack if one exists. `push('Profile', {userId: 'x'})` **always** adds a new Profile on top. For "see friend's profile → see their friend's profile", use `push` so each is a fresh instance.
+</Callout>
+
+---
+
+## Passing params — type-safe from day one
+
+Params are the arguments a screen needs to render. With `RootStackParamList`, TypeScript protects every `navigation.navigate` call and every `route.params` read.
+
+```tsx title="ProductScreen.tsx"
+import type {RouteProp} from '@react-navigation/native';
+type Props = {route: RouteProp<RootStackParamList, 'Product'>};
+
+export function ProductScreen({route}: Props) {
+  const {id, from} = route.params;   // TypeScript knows `id: string, from?: 'search' | 'category'`
+  const {data} = useQuery({queryKey: ['product', id], queryFn: () => fetchProduct(id)});
+  // ...
+}
+```
+
+<Callout kind="warning" title="Don't put huge objects in params">
+Params are serialized into the navigation state and persisted. Passing a whole `product` object means that object gets duplicated into nav state AND into any query cache. Instead, **pass only the ID** and refetch the product inside the screen — caches deduplicate for free.
+</Callout>
+
+---
+
+## Deep links — one URL scheme, infinite paths
+
+A deep link is a URL that opens a specific screen in your app. `myshop://product/42` or `https://myshop.com/product/42` should both open the Product screen with `id: '42'`. React Navigation's **linking config** translates URLs into navigation state.
+
+```tsx title="linking.ts"
+import type {LinkingOptions} from '@react-navigation/native';
+
+export const linking: LinkingOptions<RootStackParamList> = {
+  prefixes: ['myshop://', 'https://myshop.com', 'https://www.myshop.com'],
+  config: {
+    screens: {
+      Home: '',
+      Product: 'product/:id',          // /product/42 → Product({id: '42'})
+      Profile: 'u/:userId',             // /u/me → Profile({userId: 'me'})
+    },
+  },
+};
+
+<NavigationContainer linking={linking} fallback={<SplashScreen />}>
+  {/* ... */}
+</NavigationContainer>
+```
+
+### Deep links, push notifications, and universal links all share one path
+
+The `linking` config is the **single source of truth** for route parsing. That same config:
+
+- Handles OS-level deep link opens.
+- Drives push notification routing (when a notification has a `url` field).
+- Powers Expo's `Linking.openURL` and web fallbacks in Expo Router.
+
+One config, everywhere.
+
+---
+
+## Auth flows — the most common navigation pattern
+
+The mistake people make: showing the Login screen *inside* the Tab navigator and then navigating away on success. The right pattern: keep the auth stack and the main stack as **sibling subtrees** and swap them at the root.
+
+```tsx title="Conditional rendering at the root"
+function RootNavigator() {
+  const user = useAuthStore(s => s.user);
+
+  return (
+    <Stack.Navigator screenOptions={{headerShown: false}}>
+      {user ? (
+        <Stack.Screen name="Main" component={MainTabs} />
+      ) : (
+        <Stack.Screen name="Auth" component={AuthStack} />
+      )}
+    </Stack.Navigator>
+  );
+}
+```
+
+<Callout kind="success" title="Why this works so well">
+React Navigation diffs the screen definitions. When `user` becomes non-null, the Auth subtree is unmounted and the Main subtree is mounted — **automatically** running cleanup effects, resetting nav history, and showing a transition. No imperative `navigation.reset` calls needed.
+</Callout>
+
+---
+
+## Modals and bottom sheets
+
+In the native stack, any screen can be a modal via `presentation: 'modal'` or `'fullScreenModal'`. Put modal routes in the **root** stack so they float above the tabs.
+
+```tsx title="Root stack with modal group"
+<Stack.Navigator>
+  <Stack.Group>
+    <Stack.Screen name="Main" component={MainTabs} />
+  </Stack.Group>
+
+  {/* Modal group — presented over everything */}
+  <Stack.Group screenOptions={{presentation: 'modal'}}>
+    <Stack.Screen name="Compose" component={ComposeScreen} />
+    <Stack.Screen name="Filters" component={FiltersScreen} />
+  </Stack.Group>
+</Stack.Navigator>
+```
+
+For rich bottom sheets, pair with [`@gorhom/bottom-sheet`](https://gorhom.github.io/react-native-bottom-sheet/) — it integrates cleanly with React Navigation's focus events.
+
+---
+
+## State persistence — survive app restarts
+
+By default, restarting your app brings the user back to the root. Persisting nav state is a two-liner.
+
+```tsx
+const [isReady, setIsReady] = useState(false);
+const [initialState, setInitialState] = useState();
+
+useEffect(() => {
+  const restore = async () => {
+    const saved = await AsyncStorage.getItem('NAV_STATE');
+    if (saved) setInitialState(JSON.parse(saved));
+    setIsReady(true);
+  };
+  restore();
+}, []);
+
+if (!isReady) return <SplashScreen />;
+
+return (
+  <NavigationContainer
+    initialState={initialState}
+    onStateChange={state => AsyncStorage.setItem('NAV_STATE', JSON.stringify(state))}>
+    {/* ... */}
+  </NavigationContainer>
+);
+```
+
+<Callout kind="warning" title="Persist in dev, restore in prod — but protect sensitive screens">
+Don't restore to a screen that requires auth without re-validating the user's session. Restoring to `/checkout/payment` with a stale token is a classic foot-gun.
+</Callout>
+
+---
+
+## Performance tips
+
+<FeatureGrid
+  columns={2}
+  features={[
+    { icon: '🧩', title: 'Use native-stack', description: 'Real native navigation = zero-cost gestures and platform-accurate transitions. Use it everywhere you can.' },
+    { icon: '🧊', title: 'Freeze inactive screens', description: 'Wrap with `react-native-screens` enableFreeze; inactive screens stop rendering, saving CPU and memory.' },
+    { icon: '🪶', title: 'Lazy-load tabs', description: 'Tab navigator option `lazy: true` defers rendering of a tab until first focus.' },
+    { icon: '🎯', title: 'Memoize screen options', description: 'Recomputing `headerRight` on every render triggers header re-layout. Use `useLayoutEffect` or pass stable callbacks.' },
+  ]}
+/>
+
+---
+
+## Expo Router — file-based on top of React Navigation
+
+Expo Router is not a *replacement* for React Navigation; it's a **filesystem-based compiler** that generates React Navigation configuration from your `app/` folder. Same runtime, simpler DX, universal deep links for free.
+
+```
+app/
+  _layout.tsx           // RootStack
+  (auth)/
+    _layout.tsx         // AuthStack
+    login.tsx
+    register.tsx
+  (tabs)/
+    _layout.tsx         // BottomTabs
+    index.tsx           // Home
+    search.tsx
+    cart.tsx
+    profile.tsx
+  product/
+    [id].tsx            // /product/42
+```
+
+<Callout kind="success" title="When to choose Expo Router">
+Pick it for **new** projects, especially if you plan to ship the same codebase to web (it generates React Router-style routing there too). For existing apps already using React Navigation imperatively, migration is optional — both systems stay healthy.
+</Callout>
+
+---
+
+## Key takeaways
+
+<Callout kind="info" title="What to remember">
+- Navigation state is a **JSON tree** — read it, write it, serialize it.
+- Compose **nested navigators**: root stack → auth/main swap → tabs → per-tab stacks.
+- Prefer **native-stack** for real native performance and platform-accurate transitions.
+- Type your **param list** — `useNavigation<Nav>()` and `RouteProp` catch bugs at compile time.
+- **Lift auth state above the navigators** and render different subtrees based on it.
+- **One linking config** drives deep links, push notifications, and universal links.
+- Pass **IDs, not objects**, as params. Fetch data inside the screen.
+</Callout>
+
+## Next steps
+
+→ Continue to [Advanced Navigation](/docs/navigation-routing/advanced-navigation) for shared element transitions, type-safe linking, and nested deep link patterns.

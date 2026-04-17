@@ -172,4 +172,4 @@ public class DeviceInfoModule: Module {
 
 ## Next Steps
 
-→ Continue to [Device Features](/docs/09-native-modules/device-features)
+→ Continue to [Device Features](/docs/native-modules/device-features)

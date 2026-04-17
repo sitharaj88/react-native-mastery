@@ -175,4 +175,4 @@ const LoginScreen = () => {
 
 ## Next Steps
 
-→ Continue to [Module 6: Networking & API](/docs/06-networking-api/rest-graphql)
+→ Continue to [Module 6: Networking & API](/docs/networking-api/rest-graphql)

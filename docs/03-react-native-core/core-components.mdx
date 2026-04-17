@@ -1,0 +1,326 @@
+---
+sidebar_position: 1
+title: Core Components
+description: Deep dive into every React Native core primitive - View, Text, Image, ScrollView, FlatList, TextInput, Pressable, and more
+---
+
+import {Diagram, ComponentLifecycleDiagram, Callout, ComparisonCard, FeatureGrid} from '@site/src/components/Doc';
+
+# Core Components
+
+<div className="module-info">
+  <div className="module-info-item">
+    <div className="label">Module</div>
+    <div className="value">3 of 13</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Duration</div>
+    <div className="value">1 Week</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Difficulty</div>
+    <div className="value">Beginner → Intermediate</div>
+  </div>
+</div>
+
+## What a "core component" actually is
+
+A **core component** in React Native is a thin JavaScript wrapper over a **real native view**. When you write `<View />`, React Native creates a `UIView` on iOS or an `android.view.ViewGroup` on Android. Your styles become native layout constraints; your touch handlers become native gesture recognizers.
+
+This is the superpower of RN: **the bridge does not exist between you and the platform's render tree**. Learn these primitives deeply and you can build **any UI** the native SDKs can build.
+
+<Callout kind="tip" title="The mental model to adopt">
+Think of core components as "what does this become on iOS/Android?" View = UIView/ViewGroup. Text = UILabel/TextView. Image = UIImageView/ImageView. The rest is convention and layout.
+</Callout>
+
+---
+
+## The component lifecycle — every RN view goes through this
+
+<Diagram title="Component lifecycle" caption="Components mount, receive props, update, and unmount. Effects and cleanups hook into each phase.">
+  <ComponentLifecycleDiagram />
+</Diagram>
+
+- **Mount**: component added to tree, state initialized, refs assigned, `useEffect` callbacks run after paint.
+- **Update**: new props or state arrive; function re-runs; effects re-run if deps changed.
+- **Unmount**: view detached from tree; effect cleanups run; refs nulled.
+
+Knowing when each phase fires determines when to start timers, subscribe to events, measure layout, and clean up subscriptions.
+
+---
+
+## `<View>` — the layout primitive
+
+`View` is the building block of every screen. It's a container that supports **Flexbox layout**, styling, touch handling, and accessibility. A typical RN app has thousands of Views.
+
+```tsx
+<View style={{flex: 1, padding: 16, backgroundColor: '#fff'}}>
+  <View style={{flexDirection: 'row', gap: 12}}>
+    <View style={{flex: 1, backgroundColor: 'red'}} />
+    <View style={{flex: 2, backgroundColor: 'blue'}} />
+  </View>
+</View>
+```
+
+### Flexbox — RN defaults differ from web
+
+| Property | Web default | React Native default |
+|----------|-------------|---------------------|
+| `flexDirection` | `row` | `column` |
+| `alignContent` | `stretch` | `flex-start` |
+| `flexShrink` | `1` | `0` |
+| `flexBasis` | `auto` | `auto` |
+
+<Callout kind="warning" title="Flex defaults bite even senior web devs">
+RN defaults to **column** layout because mobile screens are tall. Every `<View>` is a column by default. If you expect row, set `flexDirection: 'row'` explicitly.
+</Callout>
+
+---
+
+## `<Text>` — why RN forces explicit text wrapping
+
+Unlike the web, **all text in RN must be inside `<Text>`**. You cannot put a string directly inside `<View>`. Why? Because native text rendering (UILabel, TextView) is fundamentally different from block-level containers. RN surfaces this so you can't accidentally produce a "View that sort of renders text".
+
+```tsx
+<Text style={{fontSize: 16, fontWeight: '600', color: '#111'}}>
+  Hello,
+  <Text style={{color: '#4F46E5'}}> world</Text>
+</Text>
+```
+
+### Nested Text inherits styles
+
+Text is the **only** component where style inheritance works like HTML. A child `<Text>` inherits color, font, line height from its parent `<Text>`. Views don't inherit — they isolate styles.
+
+### Platform-appropriate fonts
+
+```ts
+import {Platform} from 'react-native';
+const fontFamily = Platform.select({ios: 'System', android: 'Roboto', default: 'System'});
+```
+
+Prefer platform system fonts for speed and accessibility (they follow Dynamic Type on iOS / system font scaling on Android).
+
+---
+
+## `<Image>` — more than it looks
+
+`Image` is a loaded minefield of performance decisions. Get it right and your app feels snappy; get it wrong and you ship a memory leak.
+
+```tsx
+<Image
+  source={{uri: 'https://cdn.example.com/hero.jpg'}}
+  style={{width: '100%', height: 200}}
+  resizeMode="cover"           // cover | contain | stretch | center | repeat
+/>
+```
+
+### Four things every RN Image dev must know
+
+1. **`source` shape matters**: `require('./local.png')` returns a number (asset ID); remote uses `{uri: 'https://...'}`.
+2. **Width + height are required for remote images** until they load. Without them the layout jumps when the image arrives.
+3. **`resizeMode`** controls scaling. `cover` crops to fill; `contain` letterboxes.
+4. **Cache policy**: the built-in cache is basic. For heavy image apps use `expo-image` (Apple SDImage-based) — it gives you placeholders, transitions, memory cache, and disk cache out of the box.
+
+<Callout kind="tip" title="Replace Image with expo-image for production">
+`expo-image` is a drop-in upgrade with blurhash placeholders, priority hints, fade-in transitions, and better memory management. For image-heavy screens (feeds, product grids), it's a noticeable UX improvement.
+</Callout>
+
+---
+
+## `<ScrollView>` vs `<FlatList>` vs `<FlashList>` — pick correctly
+
+This choice matters more than any other UI decision in RN. Get it wrong and your app janks on a 20-item list.
+
+<ComparisonCard
+  left={{
+    label: 'ScrollView',
+    title: 'Renders everything at once',
+    variant: 'old',
+    points: [
+      'Good for short, known-length content',
+      '~10–20 items max',
+      'Forms, settings screens, articles',
+      'Mounts all children on first render',
+      'Never use for dynamic or long lists',
+    ],
+  }}
+  right={{
+    label: 'FlatList / FlashList',
+    title: 'Virtualized — renders only visible rows',
+    variant: 'new',
+    points: [
+      'Handles 10,000+ items',
+      'Recycles cells as you scroll',
+      'Feeds, chat logs, catalogs',
+      'FlashList is ~5x faster than FlatList',
+      'Requires itemHeight or estimatedItemSize for best perf',
+    ],
+  }}
+/>
+
+### FlashList — the modern default
+
+```bash
+npm install @shopify/flash-list
+```
+
+```tsx
+import {FlashList} from '@shopify/flash-list';
+
+<FlashList
+  data={products}
+  renderItem={({item}) => <ProductCard product={item} />}
+  estimatedItemSize={120}        // CRITICAL for perf
+  keyExtractor={item => item.id}
+  ListEmptyComponent={<EmptyState />}
+  onEndReached={loadMore}
+  onEndReachedThreshold={0.5}
+/>
+```
+
+<Callout kind="warning" title="The #1 list mistake in RN">
+Using ScrollView for a long list because "it has fewer props". ScrollView mounts every child at once — on a 500-item list, that's 500 components rendering synchronously on mount. Always virtualize lists longer than ~15 items.
+</Callout>
+
+---
+
+## `<TextInput>` — edge cases everywhere
+
+The input has surprising gotchas. Handle them up front and you'll save hours.
+
+```tsx
+<TextInput
+  value={text}
+  onChangeText={setText}
+  placeholder="Your email"
+  keyboardType="email-address"
+  autoCapitalize="none"
+  autoCorrect={false}
+  textContentType="emailAddress"     // iOS autofill
+  autoComplete="email"               // Android autofill
+  returnKeyType="done"
+  onSubmitEditing={submit}
+  style={{borderWidth: 1, padding: 12, borderRadius: 8}}
+/>
+```
+
+### Things that aren't obvious
+
+- **Controlled inputs can lag on Android** with every keystroke. If you see dropped characters, move to **uncontrolled** using `ref.current.value` or a library like `react-hook-form` which uses uncontrolled inputs + subscriptions.
+- **`autoCapitalize="none"` is a must** on email, username, and password fields — otherwise iOS auto-capitalizes the first letter.
+- **`textContentType` and `autoComplete`** are what unlock iCloud/Google Password Manager autofill. They're often forgotten and cost conversion.
+- **Keyboard avoiding** isn't automatic: wrap screens in `KeyboardAvoidingView` with the correct `behavior` per platform, or use `react-native-keyboard-controller` for unified handling.
+
+---
+
+## `<Pressable>` — the modern touch primitive
+
+`Pressable` replaces `TouchableOpacity`, `TouchableHighlight`, and friends. It's more flexible and more performant, and it's what Meta officially recommends.
+
+```tsx
+<Pressable
+  onPress={handlePress}
+  onLongPress={handleLong}
+  hitSlop={{top: 8, bottom: 8, left: 8, right: 8}}  // expand touch area
+  style={({pressed, hovered}) => [
+    styles.button,
+    pressed && styles.buttonPressed,
+    hovered && styles.buttonHovered, // Web/tvOS
+  ]}>
+  {({pressed}) => (
+    <Text style={{opacity: pressed ? 0.6 : 1}}>Tap me</Text>
+  )}
+</Pressable>
+```
+
+**What makes Pressable better:**
+
+- **Style function** receives interaction state — no need to manually manage pressed state.
+- **`hitSlop`** expands the touch target without changing layout — accessibility win.
+- **`delayLongPress`, `unstable_pressDelay`** let you tune interaction timing precisely.
+- Gesture Handler's `Gesture.Tap()` is even better when you need composability or to run on UI thread.
+
+<Callout kind="warning" title="Apple HIG minimum touch target">
+44×44pt minimum touch target on iOS, 48dp on Android. Use `hitSlop` to hit these minimums without bloating the visual button — critical for accessibility and thumb-reachability.
+</Callout>
+
+---
+
+## `<SafeAreaView>` and `<StatusBar>` — the edge cases
+
+**SafeAreaView** on iOS pads around the notch, home indicator, and Dynamic Island. On Android it's mostly a no-op. Prefer `react-native-safe-area-context` which gives you per-edge control and a universal API.
+
+```tsx
+import {SafeAreaView, useSafeAreaInsets} from 'react-native-safe-area-context';
+
+export function Screen({children}) {
+  return <SafeAreaView style={{flex: 1}} edges={['top', 'bottom']}>{children}</SafeAreaView>;
+}
+```
+
+**StatusBar** controls the status bar color + style. Set it once near your root or per-screen with `focus` events:
+
+```tsx
+<StatusBar barStyle="dark-content" backgroundColor="transparent" translucent />
+```
+
+---
+
+## Platform-specific rendering
+
+```ts
+import {Platform} from 'react-native';
+
+const isPhone = Platform.OS === 'ios' || Platform.OS === 'android';
+const header = Platform.select({
+  ios: {height: 44, background: 'transparent'},
+  android: {height: 56, background: 'white', elevation: 4},
+  default: {height: 56},
+});
+```
+
+Or use **file extensions**: `Button.ios.tsx` + `Button.android.tsx` let Metro bundle the right file per platform automatically.
+
+---
+
+## Accessibility — non-negotiable
+
+Every interactive component needs:
+
+- `accessibilityLabel` — what the screen reader announces.
+- `accessibilityRole` — button, link, header, etc.
+- `accessibilityState` — disabled, selected, expanded.
+- `accessibilityHint` — optional secondary description ("Double tap to open").
+
+```tsx
+<Pressable
+  accessible
+  accessibilityRole="button"
+  accessibilityLabel="Add product to cart"
+  accessibilityHint="Adds this item to your cart"
+  accessibilityState={{disabled: loading}}
+  onPress={addToCart}>
+  <Text>Add to cart</Text>
+</Pressable>
+```
+
+---
+
+## Key takeaways
+
+<Callout kind="info" title="What to remember">
+- Core components are **thin wrappers over real native views** — your styles become native layout constraints.
+- **Flex defaults to column** in RN. Set `flexDirection: 'row'` explicitly.
+- **All text must be inside `<Text>`**. Text style inherits; View style doesn't.
+- **`expo-image` beats `Image`** for anything non-trivial.
+- **Virtualize every list** of ~15+ items. FlashList is the modern default.
+- `TextInput` lag on Android → consider uncontrolled with `react-hook-form`.
+- **`Pressable`** is the modern touch primitive. Use `hitSlop` to meet 44pt minimum targets.
+- **`react-native-safe-area-context`** > built-in SafeAreaView for cross-platform edge control.
+- Accessibility props (`accessibilityRole`, `accessibilityLabel`) are required on every interactive element.
+</Callout>
+
+## Next steps
+
+→ Continue to [Architecture](/docs/react-native-core/architecture) for the thread model and new architecture, or explore the [Popular Libraries](/docs/ecosystem/popular-libraries) catalog for UI toolkits.

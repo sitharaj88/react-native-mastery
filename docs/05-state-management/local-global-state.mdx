@@ -1,0 +1,556 @@
+---
+sidebar_position: 1
+title: Local & Global State
+description: Deep dive into useState, useReducer, Context, Redux Toolkit, Zustand, TanStack Query, and when to use each
+---
+
+import {Diagram, ReduxFlowDiagram, NetworkingDiagram, Callout, ComparisonCard, FeatureGrid, LibraryGrid} from '@site/src/components/Doc';
+
+# Local & Global State
+
+<div className="module-info">
+  <div className="module-info-item">
+    <div className="label">Module</div>
+    <div className="value">5 of 13</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Duration</div>
+    <div className="value">1 Week</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Difficulty</div>
+    <div className="value">Intermediate</div>
+  </div>
+</div>
+
+## Why state management matters
+
+Every mobile app is, at its core, a **function of its state**: the UI you see is a visual projection of values in memory. Which user is logged in? What's in the cart? Is the network request still loading? These questions are all answered by state.
+
+Get state management right and your app **feels fast, behaves predictably, and is easy to change**. Get it wrong and you'll ship bugs that only appear on specific devices, in specific orders, after specific gestures — the hardest kind of bug to fix.
+
+<Callout kind="tip" title="The one rule that matters">
+Keep state as **local as possible**, then lift only what truly needs sharing. Premature globalization of state is the single most common architectural mistake in React apps.
+</Callout>
+
+---
+
+## The five kinds of state
+
+Before picking a library, recognize that not all state is the same. These five categories each have different performance profiles, lifetime expectations, and best-fit tools.
+
+<FeatureGrid
+  columns={3}
+  features={[
+    { icon: '🧩', title: 'UI state', description: 'Is this dropdown open? Is the input focused? Short-lived, owned by one component. Use `useState`.' },
+    { icon: '📋', title: 'Form state', description: 'Field values, validation, dirty/touched flags. Specialized libraries (React Hook Form) exist because this is harder than it looks.' },
+    { icon: '🌐', title: 'Server state', description: 'Data that lives on your backend and is cached on the client. Stale, paginated, invalidated. Use TanStack Query or RTK Query.' },
+    { icon: '🗺️', title: 'URL state', description: 'Current route, query params, deep-link params. Owned by the navigator. Treat it as the source of truth for "where am I".' },
+    { icon: '💼', title: 'Global client state', description: 'Auth user, theme, cart, feature flags. Shared across many screens, rarely changes. Zustand, Redux, or Jotai.' },
+    { icon: '💾', title: 'Persistent state', description: 'Survives app restarts. Tokens, preferences, draft messages. Backed by MMKV or SQLite — not Redux alone.' },
+  ]}
+/>
+
+**The costly confusion is treating all state as one thing.** Putting API responses in Redux forces you to reinvent caching, deduplication, and refetching. Putting form state in Redux turns every keystroke into a global action. Match the tool to the category.
+
+---
+
+## `useState` — the default, not the fallback
+
+`useState` is not a "beginner tool". It's the right answer for the vast majority of component state. Before reaching for anything heavier, ask: *"Does anyone outside this component need this value?"* If no, `useState` is the answer.
+
+```tsx title="Counter.tsx"
+import {useState} from 'react';
+import {Pressable, Text, View} from 'react-native';
+
+export function Counter() {
+  // `count` is a snapshot of state for THIS render.
+  // `setCount` schedules an update for the NEXT render.
+  const [count, setCount] = useState(0);
+
+  return (
+    <View>
+      <Text>You clicked {count} times</Text>
+      <Pressable onPress={() => setCount(c => c + 1)}>
+        <Text>Click me</Text>
+      </Pressable>
+    </View>
+  );
+}
+```
+
+### Three rules every React developer must internalize
+
+<Callout kind="warning" title="Rule 1 — State is a snapshot, not a live value">
+Inside a render, `count` is a number frozen at the moment the function ran. Calling `setCount(count + 1)` twice in a row does **not** increment by 2 — both calls see the same snapshot. Use the **updater form** `setCount(c => c + 1)` whenever the next value depends on the previous one.
+</Callout>
+
+<Callout kind="warning" title="Rule 2 — Never mutate state directly">
+React compares state by reference. `items.push(x)` mutates the existing array; React sees the same reference and skips the re-render. Always produce a **new** array/object: `setItems([...items, x])` or use Immer.
+</Callout>
+
+<Callout kind="warning" title="Rule 3 — Don't store derived values">
+If `fullName` can be computed from `firstName + lastName`, don't store `fullName` in state. Compute it during render. Storing derivations creates synchronization bugs that are painful to debug.
+</Callout>
+
+### The "lift state up" pattern
+
+When two sibling components need the same value, move that state to their nearest **common parent** and pass it down as props. This is the simplest possible form of state sharing — reach for Context or a store only when prop drilling becomes untenable (typically 4+ levels deep).
+
+---
+
+## `useReducer` — when state transitions get complex
+
+`useState` shines for simple values. Once a component has **multiple related pieces of state that change together**, `useReducer` produces dramatically clearer code. The reducer is a pure function: it takes the current state and an action, and returns the next state.
+
+```tsx title="Using useReducer for a multi-step form"
+type State = {step: number; data: Partial<SignupForm>; error: string | null};
+type Action =
+  | {type: 'next'; data: Partial<SignupForm>}
+  | {type: 'back'}
+  | {type: 'fail'; error: string}
+  | {type: 'reset'};
+
+function reducer(state: State, action: Action): State {
+  switch (action.type) {
+    case 'next':
+      // Merge the partial data, clear any previous error, advance the step
+      return {step: state.step + 1, data: {...state.data, ...action.data}, error: null};
+    case 'back':
+      return {...state, step: Math.max(0, state.step - 1), error: null};
+    case 'fail':
+      return {...state, error: action.error};
+    case 'reset':
+      return {step: 0, data: {}, error: null};
+  }
+}
+
+export function SignupWizard() {
+  const [state, dispatch] = useReducer(reducer, {step: 0, data: {}, error: null});
+  // ...
+}
+```
+
+**Why this is better than multiple `useState` calls:**
+
+1. **Co-located logic** — every way the state can change lives in one place. Code review, unit testing, and debugging all get easier.
+2. **Atomic updates** — the three fields update together; no "one changed but the other didn't" race conditions.
+3. **Action log** — add one `console.log(action)` at the top of the reducer and you have a time-travel log of every user interaction.
+
+<Callout kind="tip" title="When to switch from useState to useReducer">
+If you find yourself calling two or more `setX` functions in response to the same event, or if a state update depends on more than one piece of current state, reach for `useReducer`.
+</Callout>
+
+---
+
+## Context API — sharing, not state management
+
+`React.Context` is a **dependency-injection mechanism**, not a state manager. It lets you skip prop drilling by providing values to any descendant in the tree. People misuse it as a global store and pay the price in re-render storms.
+
+### Two problems Context solves well
+
+1. **Theme and locale** — values that rarely change and need to reach deeply nested leaves.
+2. **Dependency injection** — passing service instances (API client, logger, analytics) without threading them through props.
+
+### One problem Context handles poorly
+
+**Frequently-changing state with many consumers.** When a context value changes, every component that uses `useContext` re-renders — even if it only cares about one tiny field. Putting an entire user object, cart, or API cache in Context will jank your app on any non-trivial screen.
+
+```tsx title="Context done right — theme only"
+type Theme = {mode: 'light' | 'dark'; toggle: () => void};
+const ThemeContext = createContext<Theme | null>(null);
+
+export function ThemeProvider({children}: {children: ReactNode}) {
+  const [mode, setMode] = useState<'light' | 'dark'>('light');
+  // useMemo prevents a new object identity on every render
+  const value = useMemo(
+    () => ({mode, toggle: () => setMode(m => (m === 'light' ? 'dark' : 'light'))}),
+    [mode],
+  );
+  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
+}
+
+export function useTheme() {
+  const ctx = useContext(ThemeContext);
+  if (!ctx) throw new Error('useTheme must be used inside ThemeProvider');
+  return ctx;
+}
+```
+
+<Callout kind="danger" title="The Context re-render trap">
+`<Provider value={{a, b}}>` creates a fresh object each render, which React sees as a changed value — causing every consumer to re-render every time. Always `useMemo` the value, and split contexts by concern (one for theme, another for auth) so unrelated updates don't fan out.
+</Callout>
+
+---
+
+## Redux Toolkit — the enterprise default
+
+Redux's reputation for boilerplate was earned pre-2019. **Redux Toolkit (RTK)** is the modern, official Redux that removes ~80% of the ceremony. It's the safest choice for large apps with complex cross-feature state, audit requirements, and teams that rotate members.
+
+### The mental model
+
+<Diagram title="Redux one-way data flow" caption="State changes only through dispatched actions. Every update is a pure transformation from old state to new state.">
+  <ReduxFlowDiagram />
+</Diagram>
+
+The four pieces of Redux work like this:
+
+1. **Store** — a single object that holds the entire app state. Think of it as an in-memory database.
+2. **Action** — a plain object that describes *what happened*: `{type: 'cart/add', payload: {id: 42}}`. Never describes *how* to update — only the intent.
+3. **Reducer** — a pure function: `(state, action) => newState`. Given the same inputs, it always returns the same output. No side effects, no mutation, no randomness.
+4. **Dispatch** — the only way to trigger a change. `dispatch({type: 'cart/add', payload})` runs every reducer against the action and swaps the store's state to the result.
+
+<Callout kind="info" title="Why purity matters">
+Because reducers are pure, Redux can **replay every action from scratch** to reconstruct any historical state. That's what enables time-travel debugging, action replay in bug reports, and deterministic snapshot testing.
+</Callout>
+
+### Setup
+
+```bash
+npm install @reduxjs/toolkit react-redux
+```
+
+```ts title="store/index.ts — the store"
+import {configureStore} from '@reduxjs/toolkit';
+import {TypedUseSelectorHook, useDispatch, useSelector} from 'react-redux';
+import authReducer from './slices/authSlice';
+import cartReducer from './slices/cartSlice';
+
+export const store = configureStore({
+  // Each key becomes a top-level slice of state.
+  // `configureStore` wires up Redux DevTools and Immer automatically.
+  reducer: {
+    auth: authReducer,
+    cart: cartReducer,
+  },
+});
+
+export type RootState = ReturnType<typeof store.getState>;
+export type AppDispatch = typeof store.dispatch;
+
+// Typed hooks — use these instead of the raw useSelector/useDispatch
+export const useAppDispatch: () => AppDispatch = useDispatch;
+export const useAppSelector: TypedUseSelectorHook<RootState> = useSelector;
+```
+
+### Slices — state + actions + reducers together
+
+```ts title="store/slices/cartSlice.ts"
+import {createSlice, PayloadAction} from '@reduxjs/toolkit';
+
+interface CartItem {id: string; qty: number; price: number}
+interface CartState {items: CartItem[]; discountCode: string | null}
+
+const initialState: CartState = {items: [], discountCode: null};
+
+const cartSlice = createSlice({
+  name: 'cart',
+  initialState,
+  // RTK uses Immer under the hood, so you can "mutate" draft state safely.
+  // Immer tracks your mutations and produces a new immutable state object.
+  reducers: {
+    add(state, action: PayloadAction<CartItem>) {
+      const existing = state.items.find(i => i.id === action.payload.id);
+      if (existing) existing.qty += action.payload.qty;
+      else state.items.push(action.payload);
+    },
+    remove(state, action: PayloadAction<string>) {
+      state.items = state.items.filter(i => i.id !== action.payload);
+    },
+    applyDiscount(state, action: PayloadAction<string>) {
+      state.discountCode = action.payload;
+    },
+    clear() {
+      // Returning a new object replaces the whole slice atomically
+      return initialState;
+    },
+  },
+});
+
+export const {add, remove, applyDiscount, clear} = cartSlice.actions;
+export default cartSlice.reducer;
+```
+
+### Using the store in components
+
+```tsx
+import {useAppDispatch, useAppSelector} from '@/store';
+import {add, remove} from '@/store/slices/cartSlice';
+
+export function CartScreen() {
+  const dispatch = useAppDispatch();
+  // Selectors subscribe to a slice of state. Component re-renders only when
+  // the selected value changes (shallow === by default).
+  const items = useAppSelector(state => state.cart.items);
+  const total = useAppSelector(state =>
+    state.cart.items.reduce((sum, i) => sum + i.price * i.qty, 0),
+  );
+
+  return (
+    <View>
+      <Text>Total: ${total / 100}</Text>
+      {items.map(item => (
+        <Pressable key={item.id} onPress={() => dispatch(remove(item.id))}>
+          <Text>Remove {item.id}</Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+```
+
+<Callout kind="tip" title="Selector performance">
+Keep selectors small and specific. `useAppSelector(s => s.cart.items)` re-renders whenever `items` changes — fine. `useAppSelector(s => s.cart)` re-renders whenever **anything** in the cart changes — usually too wide. For derived values, use `createSelector` from Reselect (bundled with RTK) to memoize.
+</Callout>
+
+### When Redux is the right choice
+
+<ComparisonCard
+  left={{
+    label: 'Reach for Redux',
+    title: 'When it shines',
+    variant: 'new',
+    points: [
+      'Large apps with 50+ screens and many domains',
+      'Multiple teams working on the same codebase',
+      'Complex flows that need time-travel debugging',
+      'Audit trails or crash repros requiring action logs',
+      'Middleware needs (analytics, logging, offline queue)',
+    ],
+  }}
+  right={{
+    label: 'Skip Redux',
+    title: 'When it\'s overkill',
+    variant: 'old',
+    points: [
+      'Small or prototype apps',
+      'Most state is local or server-derived',
+      'Your team is new to React and already wrestling',
+      'You only need global auth and theme — Context is fine',
+      'Your bundle-size budget is tight',
+    ],
+  }}
+/>
+
+---
+
+## Zustand — Redux without the ceremony
+
+Zustand (German for "state") is a **minimalist store** that feels like a hook. No providers, no reducers, no actions — just a store factory and a hook. For medium apps, it's the sweet spot between Context and Redux.
+
+```bash
+npm install zustand
+```
+
+```ts title="stores/useCartStore.ts"
+import {create} from 'zustand';
+import {persist, createJSONStorage} from 'zustand/middleware';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+interface CartItem {id: string; qty: number}
+
+interface CartState {
+  items: CartItem[];
+  add: (item: CartItem) => void;
+  remove: (id: string) => void;
+  clear: () => void;
+  // Derived value — computed from state, no need to store separately
+  totalItems: () => number;
+}
+
+export const useCartStore = create<CartState>()(
+  // `persist` middleware auto-saves the store to storage and rehydrates on launch
+  persist(
+    (set, get) => ({
+      items: [],
+      add: item =>
+        set(state => {
+          const existing = state.items.find(i => i.id === item.id);
+          if (existing) {
+            return {items: state.items.map(i => i.id === item.id ? {...i, qty: i.qty + item.qty} : i)};
+          }
+          return {items: [...state.items, item]};
+        }),
+      remove: id => set(state => ({items: state.items.filter(i => i.id !== id)})),
+      clear: () => set({items: []}),
+      totalItems: () => get().items.reduce((n, i) => n + i.qty, 0),
+    }),
+    {name: 'cart', storage: createJSONStorage(() => AsyncStorage)},
+  ),
+);
+```
+
+```tsx title="Consuming the store"
+import {useCartStore} from '@/stores/useCartStore';
+
+export function CartBadge() {
+  // Subscribe to ONLY the fields you need.
+  // Zustand re-renders this component only when `totalItems()` output changes.
+  const count = useCartStore(state => state.totalItems());
+  return <Text>{count}</Text>;
+}
+```
+
+<Callout kind="success" title="Why Zustand is so popular">
+One hook, no providers, first-class TypeScript, persist + devtools middleware, tiny bundle (~1KB). The DX "feels" like `useState` but works across the whole app.
+</Callout>
+
+---
+
+## TanStack Query — server state, solved
+
+Server state is fundamentally different from client state: you don't own it, it can change without you knowing, it must be cached, it goes stale, and it should be refetched on specific events (window focus, reconnect, stale time elapsed).
+
+**Trying to manage server state with Redux or Zustand alone means reinventing caching, deduplication, polling, optimistic updates, and invalidation — poorly.** TanStack Query handles all of this with a single hook per query.
+
+```bash
+npm install @tanstack/react-query
+```
+
+```ts title="queryClient setup"
+import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
+
+// staleTime: how long data is considered "fresh" (no refetch)
+// gcTime: how long unused data stays in cache before garbage collection
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {staleTime: 60_000, gcTime: 5 * 60_000, retry: 2},
+  },
+});
+
+export function App() {
+  return (
+    <QueryClientProvider client={queryClient}>
+      {/* your navigator */}
+    </QueryClientProvider>
+  );
+}
+```
+
+```tsx title="Query hook"
+import {useQuery} from '@tanstack/react-query';
+
+export function ProductList() {
+  const {data, isLoading, isError, refetch, isFetching} = useQuery({
+    // `queryKey` is the cache key. Any component that uses the same key shares the cache entry.
+    queryKey: ['products', 'featured'],
+    // `queryFn` returns a Promise. TanStack handles retries, caching, deduplication.
+    queryFn: () => fetch('/api/products/featured').then(r => r.json()),
+  });
+
+  if (isLoading) return <ActivityIndicator />;
+  if (isError) return <Text>Failed to load.</Text>;
+
+  return (
+    <FlatList
+      data={data}
+      refreshing={isFetching}
+      onRefresh={refetch}
+      renderItem={({item}) => <ProductCard product={item} />}
+    />
+  );
+}
+```
+
+### The cache lifecycle — what every RN dev must understand
+
+Each query in the cache transitions through four states. Grasping this model is the single highest-ROI piece of knowledge when working with server state.
+
+<Diagram title="TanStack Query cache lifecycle" caption="Queries move between states as time elapses and observers (components using the query) come and go.">
+  <NetworkingDiagram />
+</Diagram>
+
+- **Fetching**: the `queryFn` is running. `isLoading` is true on first fetch; `isFetching` is true on any fetch including background refetches.
+- **Fresh**: we have data and `staleTime` hasn't elapsed. No refetch will happen, even if the component remounts.
+- **Stale**: `staleTime` has elapsed. The cached data is still shown (instant UI), but TanStack will refetch in the background on any trigger (window focus, new mount, reconnect).
+- **Inactive**: no component is currently using this query. After `gcTime` elapses with no observers, the entry is garbage-collected.
+
+### Mutations with optimistic updates
+
+```ts title="Optimistic updates — UI feels instant"
+import {useMutation, useQueryClient} from '@tanstack/react-query';
+
+function useAddToCart() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (item: CartItem) => fetch('/api/cart', {method: 'POST', body: JSON.stringify(item)}),
+    // Runs BEFORE the network request — update the cache optimistically
+    onMutate: async item => {
+      await qc.cancelQueries({queryKey: ['cart']});
+      const prev = qc.getQueryData<CartItem[]>(['cart']);
+      qc.setQueryData<CartItem[]>(['cart'], old => [...(old ?? []), item]);
+      return {prev}; // passed to onError for rollback
+    },
+    onError: (_err, _item, ctx) => qc.setQueryData(['cart'], ctx?.prev),
+    // Always refetch after success or error to sync with server
+    onSettled: () => qc.invalidateQueries({queryKey: ['cart']}),
+  });
+}
+```
+
+---
+
+## Comparison — pick the right tool
+
+<ComparisonCard
+  left={{
+    label: 'Client state',
+    title: 'Zustand',
+    variant: 'neutral',
+    points: [
+      'Global UI state (modal, drawer, theme)',
+      'Auth user + tokens',
+      'Feature flags, settings',
+      'Small-to-medium apps',
+      'Tiny bundle, easy API',
+    ],
+  }}
+  right={{
+    label: 'Server state',
+    title: 'TanStack Query',
+    variant: 'new',
+    points: [
+      'API data (products, posts, users)',
+      'Automatic caching & deduplication',
+      'Optimistic mutations',
+      'Background refetching',
+      'Offline support via persister',
+    ],
+  }}
+/>
+
+<Callout kind="success" title="The 2025 pragmatic stack">
+Use **Zustand for client state + TanStack Query for server state** for almost every new project. Reach for Redux Toolkit only when audit logs, time-travel debugging, or team scale demand it. Context is reserved for theme, locale, and DI — not general state.
+</Callout>
+
+---
+
+## Alternatives worth knowing
+
+<LibraryGrid
+  columns={2}
+  libraries={[
+    {icon: '⚛️', name: 'Jotai', tagline: 'Atomic state, bottom-up', description: 'Tiny atoms compose naturally. Ideal for forms and derived state — where Context causes re-render storms.', tags:['atoms'], install:'npm i jotai', url:'https://jotai.org/', stars:'19k'},
+    {icon: '🔮', name: 'Valtio', tagline: 'Proxy-state, direct mutation', description: 'Mutate state like a plain object; Valtio tracks reads and triggers updates. Great for domain models.', tags:['proxy'], install:'npm i valtio', url:'https://valtio.dev/', stars:'9k'},
+    {icon: '🤖', name: 'XState', tagline: 'State machines and statecharts', description: 'Explicit finite state machines. Unbeatable for auth flows, checkout wizards, and regulated/enterprise logic.', tags:['FSM'], install:'npm i xstate @xstate/react', url:'https://xstate.js.org/', stars:'27k'},
+    {icon: '🌀', name: 'MobX', tagline: 'Observable objects', description: 'Reactive OOP style. Strong for teams coming from Angular/Vue or with rich domain models.', tags:['observables'], install:'npm i mobx mobx-react-lite', url:'https://mobx.js.org/', stars:'27k'},
+  ]}
+/>
+
+---
+
+## Key takeaways
+
+<Callout kind="info" title="What to remember">
+- **Five kinds of state** — UI, form, server, URL, global, persistent. Match the tool to the category.
+- **Keep state local** unless you have a concrete reason to lift it.
+- `useState` handles 80% of component state. `useReducer` shines when transitions are complex.
+- **Context is DI, not a store.** Memo your values and split contexts by concern.
+- **Redux Toolkit** is the right choice at enterprise scale; **Zustand** is the right choice nearly everywhere else.
+- **Server state belongs in TanStack Query** — not in your client store.
+- Never mutate state. Never store derivations. Always use the updater form of `setState` for dependent updates.
+</Callout>
+
+## Next steps
+
+→ Continue to [Modern State Patterns](/docs/state-management/modern-state) for advanced patterns, normalized state, and feature-sliced design.

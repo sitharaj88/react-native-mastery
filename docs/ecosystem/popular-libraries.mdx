@@ -1,0 +1,815 @@
+---
+sidebar_position: 1
+title: Popular Libraries
+description: Curated catalog of the most-used React Native libraries across state, navigation, UI, forms, animation, networking, storage, native features, testing, and DevOps
+---
+
+import {LibraryGrid, Callout, FeatureGrid} from '@site/src/components/Doc';
+
+# The React Native Ecosystem
+
+<div className="module-info">
+  <div className="module-info-item">
+    <div className="label">Category</div>
+    <div className="value">Ecosystem</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Libraries</div>
+    <div className="value">70+</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Difficulty</div>
+    <div className="value">All levels</div>
+  </div>
+</div>
+
+React Native's strength isn't the framework alone — it's the **mature ecosystem** around it. This page is a curated, opinionated catalog of the libraries enterprise teams actually reach for in 2024–2025.
+
+<Callout kind="tip" title="How to read this page">
+Cards marked **Recommended** are our default picks for most new production apps. Everything else is battle-tested and worth knowing about, especially when requirements push you off the happy path.
+</Callout>
+
+---
+
+## State Management
+
+From tiny atom stores to enterprise-grade Redux setups, the state layer has the most choice in the ecosystem.
+
+<LibraryGrid
+  columns={2}
+  libraries={[
+    {
+      icon: '🧰',
+      name: 'Redux Toolkit',
+      tagline: 'The official, batteries-included Redux',
+      description: 'RTK Query, createSlice, and Immer baked in. The safest default for large apps with complex cross-feature state and a need for time-travel debugging.',
+      tags: ['global', 'devtools', 'middleware'],
+      install: 'npm i @reduxjs/toolkit react-redux',
+      url: 'https://redux-toolkit.js.org/',
+      stars: '10.8k',
+      recommended: true,
+    },
+    {
+      icon: '🐻',
+      name: 'Zustand',
+      tagline: 'Minimal, un-opinionated hook-based store',
+      description: 'A single hook, no providers, no boilerplate. Perfect for medium apps or feature-scoped state. Works great alongside TanStack Query for server state.',
+      tags: ['hooks', 'tiny', 'flexible'],
+      install: 'npm i zustand',
+      url: 'https://zustand-demo.pmnd.rs/',
+      stars: '48k',
+      recommended: true,
+    },
+    {
+      icon: '⚛️',
+      name: 'Jotai',
+      tagline: 'Primitive and flexible atom-based state',
+      description: 'Bottom-up atoms that compose naturally. Ideal for forms, derived state, and isolated feature stores where Context gets unwieldy.',
+      tags: ['atoms', 'react', 'derivation'],
+      install: 'npm i jotai',
+      url: 'https://jotai.org/',
+      stars: '19k',
+    },
+    {
+      icon: '🔮',
+      name: 'Valtio',
+      tagline: 'Proxy-state made simple',
+      description: 'Mutate state directly; Valtio tracks reads and triggers re-renders. Terrific DX for local domain models.',
+      tags: ['proxy', 'mutable-api'],
+      install: 'npm i valtio',
+      url: 'https://valtio.dev/',
+      stars: '9k',
+    },
+    {
+      icon: '📡',
+      name: 'TanStack Query',
+      tagline: 'Server state, solved',
+      description: 'Caching, background refetching, optimistic updates, offline support. The de-facto standard for API state — pair it with any client store.',
+      tags: ['server-state', 'cache', 'mutations'],
+      install: 'npm i @tanstack/react-query',
+      url: 'https://tanstack.com/query',
+      stars: '44k',
+      recommended: true,
+    },
+    {
+      icon: '🤖',
+      name: 'XState',
+      tagline: 'State machines & statecharts',
+      description: 'Model complex flows (auth, checkout, onboarding) as explicit machines. Visual inspector, unbeatable for regulated/enterprise logic.',
+      tags: ['FSM', 'visual', 'complex-flows'],
+      install: 'npm i xstate @xstate/react',
+      url: 'https://xstate.js.org/',
+      stars: '27k',
+    },
+    {
+      icon: '🌀',
+      name: 'MobX',
+      tagline: 'Transparent reactive state',
+      description: 'Observable-based, OO-friendly. Great choice for teams coming from Angular/Vue or with large domain models.',
+      tags: ['observables', 'OOP'],
+      install: 'npm i mobx mobx-react-lite',
+      url: 'https://mobx.js.org/',
+      stars: '27k',
+    },
+    {
+      icon: '🔄',
+      name: 'SWR',
+      tagline: 'Data fetching with stale-while-revalidate',
+      description: 'Lightweight alternative to TanStack Query from Vercel. Leaner API, perfect for simpler apps.',
+      tags: ['fetch', 'cache'],
+      install: 'npm i swr',
+      url: 'https://swr.vercel.app/',
+      stars: '30k',
+    },
+  ]}
+/>
+
+---
+
+## Navigation
+
+<LibraryGrid
+  columns={2}
+  libraries={[
+    {
+      icon: '🧭',
+      name: 'React Navigation',
+      tagline: 'The standard, JS-based navigation library',
+      description: 'Stack, tab, drawer, modal — everything most apps need. First-class Expo support, deep linking, typed routes.',
+      tags: ['standard', 'typed', 'deep-links'],
+      install: 'npm i @react-navigation/native @react-navigation/native-stack',
+      url: 'https://reactnavigation.org/',
+      stars: '23k',
+      recommended: true,
+    },
+    {
+      icon: '📂',
+      name: 'Expo Router',
+      tagline: 'File-based routing for Expo',
+      description: 'Next.js-style routing backed by React Navigation. Universal deep linking, typed routes, layouts, and automatic web support.',
+      tags: ['file-based', 'universal', 'expo'],
+      install: 'npx expo install expo-router',
+      url: 'https://docs.expo.dev/router/introduction/',
+      stars: '—',
+      recommended: true,
+    },
+    {
+      icon: '🧩',
+      name: 'React Native Navigation',
+      tagline: 'Native navigation primitives by Wix',
+      description: 'Uses true native navigation stacks (UINavigationController, Android Fragments). Best perceived performance but heavier setup.',
+      tags: ['native-stacks', 'performance'],
+      install: 'npm i react-native-navigation',
+      url: 'https://wix.github.io/react-native-navigation/',
+      stars: '13k',
+    },
+  ]}
+/>
+
+---
+
+## UI Libraries & Design Systems
+
+<LibraryGrid
+  columns={2}
+  libraries={[
+    {
+      icon: '🎨',
+      name: 'Tamagui',
+      tagline: 'Universal UI with a compile-time optimizer',
+      description: 'Style once, ship to iOS, Android, and web. Themeable, typed, and its compiler flattens styles for 2–3× render gains.',
+      tags: ['universal', 'themes', 'optimized'],
+      install: 'npm i tamagui',
+      url: 'https://tamagui.dev/',
+      stars: '11k',
+      recommended: true,
+    },
+    {
+      icon: '💅',
+      name: 'NativeWind',
+      tagline: 'Tailwind CSS for React Native',
+      description: 'Write Tailwind class names on native. Familiar DX if you come from web, great for design-system consistency.',
+      tags: ['tailwind', 'utility', 'universal'],
+      install: 'npm i nativewind',
+      url: 'https://www.nativewind.dev/',
+      stars: '6k',
+      recommended: true,
+    },
+    {
+      icon: '📄',
+      name: 'React Native Paper',
+      tagline: 'Material Design 3 components',
+      description: 'Google\'s Material spec done right. Accessibility built-in, excellent theming, very complete component set.',
+      tags: ['material', 'a11y', 'theming'],
+      install: 'npm i react-native-paper',
+      url: 'https://callstack.github.io/react-native-paper/',
+      stars: '13k',
+    },
+    {
+      icon: '🟢',
+      name: 'Gluestack UI',
+      tagline: 'Universal, copy-paste components',
+      description: 'Successor to NativeBase. Unstyled primitives + Tailwind, fully typed, works on RN + web.',
+      tags: ['universal', 'copy-paste'],
+      install: 'npx gluestack-ui init',
+      url: 'https://gluestack.io/',
+      stars: '2k',
+    },
+    {
+      icon: '🐾',
+      name: 'UI Kitten',
+      tagline: 'Eva-Design-based component kit',
+      description: 'Themeable, light/dark out of the box, strong for enterprise dashboards.',
+      tags: ['theming', 'eva-design'],
+      install: 'npm i @ui-kitten/components',
+      url: 'https://akveo.github.io/react-native-ui-kitten/',
+      stars: '12k',
+    },
+    {
+      icon: '🎯',
+      name: 'React Native Elements',
+      tagline: 'Cross-platform UI toolkit',
+      description: 'Approachable components for quickly prototyping consistent UIs. Good docs, huge adoption.',
+      tags: ['cross-platform'],
+      install: 'npm i @rneui/themed @rneui/base',
+      url: 'https://reactnativeelements.com/',
+      stars: '25k',
+    },
+  ]}
+/>
+
+---
+
+## Forms & Validation
+
+<LibraryGrid
+  columns={2}
+  libraries={[
+    {
+      icon: '📋',
+      name: 'React Hook Form',
+      tagline: 'Performant, uncontrolled forms',
+      description: 'Minimal re-renders, tiny bundle, first-class RN support. Pair with Zod for type-safe validation.',
+      tags: ['performant', 'hooks'],
+      install: 'npm i react-hook-form',
+      url: 'https://react-hook-form.com/',
+      stars: '41k',
+      recommended: true,
+    },
+    {
+      icon: '🧪',
+      name: 'Zod',
+      tagline: 'TypeScript-first schema validation',
+      description: 'Infer static types from schemas. Works everywhere — forms, API contracts, env vars. The de-facto default in modern TS.',
+      tags: ['typescript', 'schema'],
+      install: 'npm i zod',
+      url: 'https://zod.dev/',
+      stars: '34k',
+      recommended: true,
+    },
+    {
+      icon: '📏',
+      name: 'Formik',
+      tagline: 'Battle-tested form state manager',
+      description: 'Still the most popular alternative to RHF. More controlled, slightly heavier, massive community.',
+      tags: ['controlled', 'mature'],
+      install: 'npm i formik',
+      url: 'https://formik.org/',
+      stars: '33k',
+    },
+    {
+      icon: '✅',
+      name: 'Yup',
+      tagline: 'Object schema validation',
+      description: 'Long-standing companion to Formik. Still an excellent choice if you prefer its fluent API.',
+      tags: ['schema', 'classic'],
+      install: 'npm i yup',
+      url: 'https://github.com/jquense/yup',
+      stars: '22k',
+    },
+    {
+      icon: '🧬',
+      name: 'Valibot',
+      tagline: 'Modular schema library',
+      description: 'Zod-like API with ~80% smaller bundles — tree-shakeable. Great for mobile where every KB counts.',
+      tags: ['tiny', 'tree-shakeable'],
+      install: 'npm i valibot',
+      url: 'https://valibot.dev/',
+      stars: '6k',
+    },
+  ]}
+/>
+
+---
+
+## Animations & Gestures
+
+<LibraryGrid
+  columns={2}
+  libraries={[
+    {
+      icon: '🪄',
+      name: 'Reanimated 3',
+      tagline: 'Native-thread animations with worklets',
+      description: 'Runs animation logic on the UI thread. Gesture-driven, 60–120fps, essential for any serious animation work.',
+      tags: ['worklets', 'UI-thread'],
+      install: 'npm i react-native-reanimated',
+      url: 'https://docs.swmansion.com/react-native-reanimated/',
+      stars: '9k',
+      recommended: true,
+    },
+    {
+      icon: '✋',
+      name: 'React Native Gesture Handler',
+      tagline: 'Declarative native gesture system',
+      description: 'Pan, pinch, tap, long-press — all on the native side. Composes beautifully with Reanimated.',
+      tags: ['gestures', 'native'],
+      install: 'npm i react-native-gesture-handler',
+      url: 'https://docs.swmansion.com/react-native-gesture-handler/',
+      stars: '6k',
+      recommended: true,
+    },
+    {
+      icon: '🎞️',
+      name: 'Moti',
+      tagline: 'Universal animations in one prop',
+      description: 'Framer-Motion-like API on top of Reanimated. Declarative, presets, works on web.',
+      tags: ['declarative', 'universal'],
+      install: 'npm i moti',
+      url: 'https://moti.fyi/',
+      stars: '5k',
+    },
+    {
+      icon: '🎨',
+      name: 'React Native Skia',
+      tagline: '2D graphics engine by Shopify',
+      description: 'Google\'s Skia exposed as React components. Shaders, paths, blur, effects — unmatched for creative UIs.',
+      tags: ['graphics', 'shaders', 'canvas'],
+      install: 'npm i @shopify/react-native-skia',
+      url: 'https://shopify.github.io/react-native-skia/',
+      stars: '7k',
+      recommended: true,
+    },
+    {
+      icon: '🎬',
+      name: 'Lottie',
+      tagline: 'After Effects animations',
+      description: 'Designers ship JSON; you render vector animation natively. Perfect for onboarding and empty states.',
+      tags: ['vector', 'AE'],
+      install: 'npm i lottie-react-native',
+      url: 'https://airbnb.io/lottie/',
+      stars: '17k',
+    },
+    {
+      icon: '🎭',
+      name: 'Rive',
+      tagline: 'Interactive, state-driven animations',
+      description: 'Lottie\'s successor for truly interactive assets. State machines, inputs, runtime control.',
+      tags: ['interactive', 'state-machines'],
+      install: 'npm i rive-react-native',
+      url: 'https://rive.app/',
+      stars: '1k',
+    },
+  ]}
+/>
+
+---
+
+## Networking & Data Fetching
+
+<LibraryGrid
+  columns={2}
+  libraries={[
+    {
+      icon: '🌐',
+      name: 'Axios',
+      tagline: 'Promise-based HTTP client',
+      description: 'Interceptors, cancellation, transforms — the workhorse of REST. Use it alongside TanStack Query.',
+      tags: ['REST', 'interceptors'],
+      install: 'npm i axios',
+      url: 'https://axios-http.com/',
+      stars: '105k',
+      recommended: true,
+    },
+    {
+      icon: '🚀',
+      name: 'Apollo Client',
+      tagline: 'Full-featured GraphQL client',
+      description: 'Normalized cache, subscriptions, fragments, pagination helpers. The heavyweight for GraphQL.',
+      tags: ['graphql', 'cache'],
+      install: 'npm i @apollo/client graphql',
+      url: 'https://www.apollographql.com/docs/react/',
+      stars: '19k',
+    },
+    {
+      icon: '⚡',
+      name: 'urql',
+      tagline: 'Lightweight, modular GraphQL client',
+      description: 'Exchanges pipeline, tiny footprint, great DX. An Apollo alternative when you want less magic.',
+      tags: ['graphql', 'modular'],
+      install: 'npm i urql',
+      url: 'https://formidable.com/open-source/urql/',
+      stars: '9k',
+    },
+    {
+      icon: '🔁',
+      name: 'Relay',
+      tagline: 'Meta\'s GraphQL framework',
+      description: 'Compile-time type safety, co-located queries, fragment masking. Steeper learning curve, unmatched at scale.',
+      tags: ['graphql', 'meta'],
+      install: 'npm i react-relay',
+      url: 'https://relay.dev/',
+      stars: '18k',
+    },
+  ]}
+/>
+
+---
+
+## Storage & Databases
+
+<LibraryGrid
+  columns={2}
+  libraries={[
+    {
+      icon: '⚡',
+      name: 'MMKV',
+      tagline: 'The fastest key-value storage for RN',
+      description: '30× faster than AsyncStorage, synchronous API, JSI-powered. The new default for settings and small data.',
+      tags: ['sync', 'JSI', 'fast'],
+      install: 'npm i react-native-mmkv',
+      url: 'https://github.com/mrousavy/react-native-mmkv',
+      stars: '6k',
+      recommended: true,
+    },
+    {
+      icon: '🗄️',
+      name: 'op-sqlite',
+      tagline: 'High-performance SQLite on JSI',
+      description: '2–5× faster than expo-sqlite; supports reactive queries, transactions, and prepared statements.',
+      tags: ['SQL', 'JSI'],
+      install: 'npm i @op-engineering/op-sqlite',
+      url: 'https://github.com/OP-Engineering/op-sqlite',
+      stars: '1.5k',
+      recommended: true,
+    },
+    {
+      icon: '🍉',
+      name: 'WatermelonDB',
+      tagline: 'Reactive DB for large datasets',
+      description: 'Lazy loading, optimized for 10k+ records, sync-engine friendly. Great for offline-first enterprise apps.',
+      tags: ['offline', 'reactive'],
+      install: 'npm i @nozbe/watermelondb',
+      url: 'https://nozbe.github.io/WatermelonDB/',
+      stars: '11k',
+    },
+    {
+      icon: '💎',
+      name: 'Realm',
+      tagline: 'Object database with sync',
+      description: 'Atlas Device Sync handles conflict resolution and real-time sync to MongoDB. Turnkey offline-first.',
+      tags: ['sync', 'object-DB'],
+      install: 'npm i realm',
+      url: 'https://www.mongodb.com/docs/realm/sdk/react-native/',
+      stars: '5k',
+    },
+    {
+      icon: '📦',
+      name: 'AsyncStorage',
+      tagline: 'The legacy default',
+      description: 'Still fine for tiny key-value needs; prefer MMKV for anything performance-sensitive.',
+      tags: ['classic'],
+      install: 'npm i @react-native-async-storage/async-storage',
+      url: 'https://react-native-async-storage.github.io/async-storage/',
+      stars: '5k',
+    },
+  ]}
+/>
+
+---
+
+## Native Features
+
+<LibraryGrid
+  columns={2}
+  libraries={[
+    {
+      icon: '📸',
+      name: 'Vision Camera',
+      tagline: 'Modern camera library with frame processors',
+      description: 'Worklets process frames on the UI thread — barcode scanning, face detection, ML inference in real time.',
+      tags: ['camera', 'frame-processors'],
+      install: 'npm i react-native-vision-camera',
+      url: 'https://react-native-vision-camera.com/',
+      stars: '8k',
+      recommended: true,
+    },
+    {
+      icon: '🗺️',
+      name: 'React Native Maps',
+      tagline: 'Google/Apple Maps integration',
+      description: 'Markers, polylines, clustering, custom overlays. The standard map library.',
+      tags: ['maps', 'geolocation'],
+      install: 'npm i react-native-maps',
+      url: 'https://github.com/react-native-maps/react-native-maps',
+      stars: '15k',
+    },
+    {
+      icon: '🔔',
+      name: 'Notifee',
+      tagline: 'Rich local notifications',
+      description: 'Channels, actions, big-picture, progress, scheduled. Pairs with FCM/APNs for remote push.',
+      tags: ['notifications', 'local'],
+      install: 'npm i @notifee/react-native',
+      url: 'https://notifee.app/',
+      stars: '2.5k',
+    },
+    {
+      icon: '🦶',
+      name: 'react-native-ble-plx',
+      tagline: 'Bluetooth Low Energy',
+      description: 'Scan, connect, read characteristics. The standard for BLE device integration.',
+      tags: ['bluetooth', 'IoT'],
+      install: 'npm i react-native-ble-plx',
+      url: 'https://dotintent.github.io/react-native-ble-plx/',
+      stars: '3k',
+    },
+    {
+      icon: '🧱',
+      name: 'Expo Modules',
+      tagline: '50+ official native modules',
+      description: 'Camera, Location, Contacts, Biometrics, SecureStore, ImagePicker, Sensors, Notifications — all maintained by Expo and production-grade.',
+      tags: ['expo', 'official'],
+      install: 'npx expo install expo-camera expo-location …',
+      url: 'https://docs.expo.dev/versions/latest/',
+      stars: '—',
+      recommended: true,
+    },
+    {
+      icon: '🖼️',
+      name: 'FastImage / expo-image',
+      tagline: 'Performant image caching',
+      description: '`expo-image` uses SDWebImage/Glide internally with first-class caching, placeholders, and transitions. Prefer it over `<Image>`.',
+      tags: ['images', 'cache'],
+      install: 'npx expo install expo-image',
+      url: 'https://docs.expo.dev/versions/latest/sdk/image/',
+      stars: '—',
+      recommended: true,
+    },
+  ]}
+/>
+
+---
+
+## Testing
+
+<LibraryGrid
+  columns={2}
+  libraries={[
+    {
+      icon: '🧪',
+      name: 'Jest + RNTL',
+      tagline: 'Unit & component testing',
+      description: '`@testing-library/react-native` encourages user-centric tests. Jest handles mocking, snapshots, coverage.',
+      tags: ['unit', 'component'],
+      install: 'npm i -D jest @testing-library/react-native',
+      url: 'https://callstack.github.io/react-native-testing-library/',
+      stars: '3k',
+      recommended: true,
+    },
+    {
+      icon: '🤖',
+      name: 'Maestro',
+      tagline: 'Modern E2E testing',
+      description: 'YAML flows, no flaky selectors, cloud runs. Replacing Detox in many teams for sheer simplicity.',
+      tags: ['E2E', 'YAML'],
+      install: 'curl -Ls "https://get.maestro.mobile.dev" | bash',
+      url: 'https://maestro.mobile.dev/',
+      stars: '6k',
+      recommended: true,
+    },
+    {
+      icon: '🕵️',
+      name: 'Detox',
+      tagline: 'Gray-box E2E for RN',
+      description: 'Synchronized with RN internals for less flake than Appium. Still the deepest integration for truly native flows.',
+      tags: ['E2E', 'gray-box'],
+      install: 'npm i -D detox',
+      url: 'https://wix.github.io/Detox/',
+      stars: '11k',
+    },
+    {
+      icon: '🛰️',
+      name: 'MSW',
+      tagline: 'Mock Service Worker for APIs',
+      description: 'Network-level mocking in tests and dev. Same mocks work in unit, Storybook, and E2E.',
+      tags: ['mocking', 'network'],
+      install: 'npm i -D msw',
+      url: 'https://mswjs.io/',
+      stars: '16k',
+    },
+  ]}
+/>
+
+---
+
+## DevTools & Observability
+
+<LibraryGrid
+  columns={2}
+  libraries={[
+    {
+      icon: '🐛',
+      name: 'React Native DevTools',
+      tagline: 'Official debugger (RN 0.76+)',
+      description: 'Chrome DevTools over the Hermes inspector. Components tree, profiler, network, console, breakpoints.',
+      tags: ['official', 'hermes'],
+      install: 'Built-in',
+      url: 'https://reactnative.dev/docs/react-native-devtools',
+      stars: '—',
+      recommended: true,
+    },
+    {
+      icon: '🛰️',
+      name: 'Sentry',
+      tagline: 'Errors, performance, sessions',
+      description: 'Capture crashes, profile UI jank, record replay sessions. The default crash reporter for production RN.',
+      tags: ['crash', 'APM'],
+      install: 'npm i @sentry/react-native',
+      url: 'https://docs.sentry.io/platforms/react-native/',
+      stars: '2k',
+      recommended: true,
+    },
+    {
+      icon: '🧯',
+      name: 'Crashlytics',
+      tagline: 'Firebase crash reporting',
+      description: 'Free, deep Android symbolication, integrates with Analytics. Pair it with Sentry for full coverage.',
+      tags: ['crash', 'firebase'],
+      install: 'npm i @react-native-firebase/crashlytics',
+      url: 'https://rnfirebase.io/crashlytics/usage',
+      stars: '—',
+    },
+    {
+      icon: '🦉',
+      name: 'Reactotron',
+      tagline: 'Desktop inspector',
+      description: 'Inspect Redux actions, API calls, async storage, AsyncStorage, and custom timelines. Useful alongside DevTools.',
+      tags: ['inspector'],
+      install: 'npm i -D reactotron-react-native',
+      url: 'https://infinite.red/reactotron',
+      stars: '15k',
+    },
+  ]}
+/>
+
+---
+
+## Icons, Media & Assets
+
+<LibraryGrid
+  columns={2}
+  libraries={[
+    {
+      icon: '🎯',
+      name: 'Lucide Icons',
+      tagline: 'Consistent, modern icon set',
+      description: '1500+ MIT-licensed icons, tree-shakeable, tiny. Successor to Feather.',
+      tags: ['icons', 'SVG'],
+      install: 'npm i lucide-react-native',
+      url: 'https://lucide.dev/',
+      stars: '11k',
+      recommended: true,
+    },
+    {
+      icon: '👻',
+      name: 'Phosphor Icons',
+      tagline: 'Flexible icon family with 6 weights',
+      description: 'Great for expressive UIs needing visual variety across the same icon.',
+      tags: ['icons', 'weights'],
+      install: 'npm i phosphor-react-native',
+      url: 'https://phosphoricons.com/',
+      stars: '1k',
+    },
+    {
+      icon: '📐',
+      name: 'react-native-svg',
+      tagline: 'SVG rendering for RN',
+      description: 'Foundational library — enables Lucide, Skia, and most icon/illustration packs.',
+      tags: ['svg', 'foundation'],
+      install: 'npm i react-native-svg',
+      url: 'https://github.com/software-mansion/react-native-svg',
+      stars: '10k',
+      recommended: true,
+    },
+    {
+      icon: '🎥',
+      name: 'react-native-video',
+      tagline: 'Cross-platform video playback',
+      description: 'HLS/DASH, DRM, background playback, picture-in-picture. The standard for streaming apps.',
+      tags: ['video', 'DRM'],
+      install: 'npm i react-native-video',
+      url: 'https://github.com/TheWidlarzGroup/react-native-video',
+      stars: '8k',
+    },
+  ]}
+/>
+
+---
+
+## i18n & Accessibility
+
+<LibraryGrid
+  columns={2}
+  libraries={[
+    {
+      icon: '🌍',
+      name: 'i18next',
+      tagline: 'Feature-rich i18n framework',
+      description: 'Pluralization, context, nested keys, lazy-loaded namespaces, ICU format. Pair with `react-i18next`.',
+      tags: ['i18n', 'pluralization'],
+      install: 'npm i i18next react-i18next',
+      url: 'https://www.i18next.com/',
+      stars: '8k',
+      recommended: true,
+    },
+    {
+      icon: '🗣️',
+      name: 'FormatJS / react-intl',
+      tagline: 'ICU Message Format',
+      description: 'Industry-standard message syntax, strong typing with TypeScript, the heavyweight for enterprise/global apps.',
+      tags: ['ICU', 'enterprise'],
+      install: 'npm i react-intl',
+      url: 'https://formatjs.io/',
+      stars: '14k',
+    },
+  ]}
+/>
+
+---
+
+## Monorepos & Code Sharing
+
+<LibraryGrid
+  columns={2}
+  libraries={[
+    {
+      icon: '🔧',
+      name: 'Nx',
+      tagline: 'Smart monorepo build system',
+      description: 'Affected graph, remote cache, Expo + Next.js generators. The default for teams sharing code across RN and web.',
+      tags: ['monorepo', 'cache'],
+      install: 'npx create-nx-workspace@latest',
+      url: 'https://nx.dev/',
+      stars: '23k',
+      recommended: true,
+    },
+    {
+      icon: '⚡',
+      name: 'Turborepo',
+      tagline: 'High-performance build system',
+      description: 'Simpler than Nx, Vercel-backed, incremental builds, remote cache. Great fit for RN + Next.js + packages.',
+      tags: ['monorepo', 'turbo'],
+      install: 'npx create-turbo@latest',
+      url: 'https://turbo.build/',
+      stars: '25k',
+      recommended: true,
+    },
+  ]}
+/>
+
+---
+
+## Choosing your stack
+
+<Callout kind="success" title="A pragmatic 2025 starter stack">
+- **App shell**: Expo Dev Build + Expo Router
+- **State**: Zustand (client) + TanStack Query (server)
+- **UI**: NativeWind + custom primitives, or Tamagui for universal
+- **Forms**: React Hook Form + Zod
+- **Animation**: Reanimated 3 + Gesture Handler (+ Skia where needed)
+- **Storage**: MMKV for settings, op-sqlite for relational data
+- **Networking**: Axios or `fetch` + TanStack Query
+- **Testing**: Jest + RNTL + Maestro
+- **Observability**: Sentry + React Native DevTools
+</Callout>
+
+### Principles for evaluating a library
+
+<FeatureGrid
+  columns={3}
+  features={[
+    { icon: '📊', title: 'Maintenance signal', description: 'Recent releases, open issues trend, CI health, backing company or core maintainer.' },
+    { icon: '🧩', title: 'New Architecture support', description: 'Ensure Fabric/TurboModule compatibility — check the package for `codegenConfig` or the author\'s roadmap.' },
+    { icon: '📏', title: 'Bundle impact', description: 'Measure with `react-native-bundle-visualizer`. Many popular libraries have leaner alternatives.' },
+    { icon: '🧠', title: 'Team familiarity', description: 'The best library is the one your team can operate confidently. Do not chase novelty for its own sake.' },
+    { icon: '🔌', title: 'Ecosystem fit', description: 'Prefer libraries that play well with Expo modules, Reanimated, and the New Architecture primitives you already use.' },
+    { icon: '📱', title: 'Platform parity', description: 'Check iOS and Android parity — some popular libraries have quiet gaps on one platform.' },
+  ]}
+/>
+
+---
+
+## Next steps
+
+→ Continue to [Module 1 — JavaScript & TypeScript Foundation](/docs/javascript-typescript/es6-essentials), or dive straight into [React Native Core](/docs/react-native-core/architecture).

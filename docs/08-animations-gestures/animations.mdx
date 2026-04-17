@@ -1,0 +1,313 @@
+---
+sidebar_position: 1
+title: Animations
+description: Deep dive into 60fps animations - Reanimated 3, worklets, gestures, and the thread model that makes RN buttery smooth
+---
+
+import {Diagram, AnimationThreadDiagram, ThreadsDiagram, Callout, ComparisonCard, FeatureGrid} from '@site/src/components/Doc';
+
+# Animations in React Native
+
+<div className="module-info">
+  <div className="module-info-item">
+    <div className="label">Module</div>
+    <div className="value">8 of 13</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Duration</div>
+    <div className="value">1 Week</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Difficulty</div>
+    <div className="value">Advanced</div>
+  </div>
+</div>
+
+## Why 60fps is non-negotiable
+
+Humans perceive motion as smooth at **60 frames per second** — that's one frame every **16.67 milliseconds**. Miss that budget and the eye sees judder. Miss it on a gesture and the interaction feels **broken**. Miss it on a list and users call your app "cheap".
+
+Mobile hardware has the performance — the trick is not wasting it. Every animation you build should follow one rule:
+
+<Callout kind="tip" title="The one rule that unlocks smoothness">
+**Never animate on the JS thread.** Move every frame update to the UI thread so your animation runs even when JS is busy parsing JSON or running a Redux reducer. That's what Reanimated 3 gives you for free.
+</Callout>
+
+---
+
+## The two-thread reality
+
+React Native runs your code on (at least) two threads. Understanding which thread is doing what is the difference between junk animations and silky ones.
+
+<Diagram title="JS thread vs UI thread" caption="JS thread runs your React code. UI thread renders frames. Cross-thread calls are expensive; animations should live entirely on the UI thread.">
+  <ThreadsDiagram />
+</Diagram>
+
+- **JS thread** — runs your React components, Redux reducers, query functions, every `useEffect`. Single-threaded.
+- **UI thread** — rendering, layout, gestures. Runs at 60/120Hz. If you hog it, scrolling stutters.
+- **Bridge / JSI** — how the two talk. In the old architecture, crossing was slow (serialization). With JSI + Reanimated workets, **shared values live on the UI thread and update at frame rate without touching JS**.
+
+When you call `setState` to change an animated value, the flow is: JS computes → serialize → UI thread receives → renders. At 60fps that's **60 round trips per second**. If JS is doing anything else (list rendering, network response processing), frames drop.
+
+Reanimated flips this: **you define the animation on the UI thread once**, and the UI thread runs it to completion. JS is free to do other work.
+
+---
+
+## Three ways to animate in RN
+
+<ComparisonCard
+  left={{
+    label: 'LayoutAnimation',
+    title: 'One-shot layout transitions',
+    variant: 'old',
+    points: [
+      'Zero setup',
+      'Great for list insert/remove',
+      'Limited: cannot control timing per property',
+      'iOS more robust than Android',
+      'Use for simple "slide a new row in" effects',
+    ],
+  }}
+  right={{
+    label: 'Reanimated 3',
+    title: 'The modern answer',
+    variant: 'new',
+    points: [
+      'Runs 100% on UI thread',
+      'Worklets run JS on UI thread',
+      'Shared values update without re-render',
+      'Gestures integrate via Gesture Handler',
+      'Layout animations + entering/exiting + shared element transitions',
+    ],
+  }}
+/>
+
+The legacy **Animated API** still ships with React Native core and works for simple cases. For anything production-grade in 2025, **use Reanimated 3**.
+
+---
+
+## Reanimated 3 — the mental model
+
+Reanimated gives you three primitives. Master them in order:
+
+1. **Shared values** — a `useSharedValue(0)` creates a value that lives on the UI thread. React components don't re-render when it changes; the UI thread updates styles directly.
+2. **Worklets** — JavaScript functions annotated with `'worklet'` that are **serialized and executed on the UI thread**. They can read/write shared values at 60fps.
+3. **Animated styles** — `useAnimatedStyle(() => ({...}))` returns a style object that re-computes on the UI thread whenever the shared values it reads change.
+
+<Diagram title="Reanimated data flow" caption="Shared values update on the UI thread. Worklets read them and compute styles. React components never re-render during the animation.">
+  <AnimationThreadDiagram />
+</Diagram>
+
+### Your first Reanimated animation
+
+```bash
+npm install react-native-reanimated
+```
+
+Enable the Babel plugin (in `babel.config.js`):
+
+```js
+module.exports = {
+  plugins: ['react-native-reanimated/plugin'], // MUST be last
+};
+```
+
+```tsx title="AnimatedBox.tsx"
+import Animated, {useSharedValue, useAnimatedStyle, withSpring} from 'react-native-reanimated';
+import {Pressable, View} from 'react-native';
+
+export function AnimatedBox() {
+  // Shared value lives on UI thread. `offset.value = x` updates it.
+  const offset = useSharedValue(0);
+
+  // This style function is a WORKLET. It runs on the UI thread every frame
+  // the offset changes. React re-renders are not involved.
+  const animatedStyle = useAnimatedStyle(() => ({
+    transform: [{translateX: offset.value}],
+  }));
+
+  return (
+    <Pressable onPress={() => {
+      // withSpring returns a spring-physics animation that runs on UI thread
+      offset.value = withSpring(offset.value + 100, {damping: 15, stiffness: 120});
+    }}>
+      <Animated.View style={[{width: 80, height: 80, backgroundColor: '#4F46E5'}, animatedStyle]} />
+    </Pressable>
+  );
+}
+```
+
+**What happens when you tap:**
+
+1. JS thread runs the `onPress` handler, assigns `offset.value = withSpring(...)`.
+2. The spring descriptor is handed to the UI thread.
+3. UI thread runs the spring every frame, updates the shared value, re-computes the animated style, re-renders the view.
+4. JS thread is **free** the entire time. Even if it's busy running a huge list calculation, the animation stays buttery.
+
+### Timing, spring, decay — the three motion functions
+
+```ts
+import {withTiming, withSpring, withDecay, Easing} from 'react-native-reanimated';
+
+offset.value = withTiming(100, {duration: 300, easing: Easing.out(Easing.quad)});
+offset.value = withSpring(100, {damping: 15, mass: 1, stiffness: 150});
+offset.value = withDecay({velocity: 500, deceleration: 0.997}); // used after gesture
+```
+
+Compose them:
+
+```ts
+import {withSequence, withDelay, withRepeat} from 'react-native-reanimated';
+
+offset.value = withSequence(
+  withTiming(100, {duration: 200}),
+  withDelay(500, withSpring(0)),
+);
+
+opacity.value = withRepeat(withTiming(0.3, {duration: 800}), -1, true); // pulse forever
+```
+
+---
+
+## Gestures — the reason to reach for Reanimated
+
+Gestures are where threading matters most. A drag that runs on JS loses frames **every time** JS is busy. With Reanimated + Gesture Handler, the entire pan-release-settle sequence runs on the UI thread, never touching JS.
+
+```bash
+npm install react-native-gesture-handler
+```
+
+```tsx title="DraggableBox.tsx"
+import {Gesture, GestureDetector} from 'react-native-gesture-handler';
+import Animated, {useSharedValue, useAnimatedStyle, withSpring} from 'react-native-reanimated';
+
+export function DraggableBox() {
+  const tx = useSharedValue(0);
+  const ty = useSharedValue(0);
+
+  const pan = Gesture.Pan()
+    .onUpdate(e => {
+      // This callback is a WORKLET — runs on UI thread, 60fps, no JS roundtrip
+      tx.value = e.translationX;
+      ty.value = e.translationY;
+    })
+    .onEnd(() => {
+      tx.value = withSpring(0);
+      ty.value = withSpring(0);
+    });
+
+  const style = useAnimatedStyle(() => ({
+    transform: [{translateX: tx.value}, {translateY: ty.value}],
+  }));
+
+  return (
+    <GestureDetector gesture={pan}>
+      <Animated.View style={[{width: 100, height: 100, backgroundColor: '#06B6D4'}, style]} />
+    </GestureDetector>
+  );
+}
+```
+
+### Gesture composition — the power tool
+
+```ts
+const pinch = Gesture.Pinch().onUpdate(e => { scale.value = e.scale; });
+const pan = Gesture.Pan().onUpdate(e => { tx.value = e.translationX; ty.value = e.translationY; });
+const tap = Gesture.Tap().onEnd(() => { scale.value = withSpring(1); });
+
+// Simultaneous — both run at once (pan + pinch for image viewer)
+const composed = Gesture.Simultaneous(pinch, pan);
+
+// Race — first to activate wins (swipe to dismiss vs tap to open)
+const race = Gesture.Race(pan, tap);
+
+// Exclusive — priority ordering
+const exclusive = Gesture.Exclusive(pan, tap);
+```
+
+---
+
+## Layout animations — "just animate when things change"
+
+Reanimated ships built-in entering and exiting animations and automatic layout transitions. No configuration, just declaration.
+
+```tsx
+import Animated, {FadeIn, FadeOut, Layout} from 'react-native-reanimated';
+
+<Animated.View
+  entering={FadeIn.duration(300)}
+  exiting={FadeOut.duration(200)}
+  layout={Layout.springify()}>
+  <Text>I animate on mount, unmount, and position change</Text>
+</Animated.View>
+```
+
+When this view's **position** changes (e.g., because an item was removed from a list above it), Reanimated animates the transition automatically. No manual `LayoutAnimation.configureNext()` calls.
+
+---
+
+## Derived values — computing from other shared values
+
+`useDerivedValue` creates a read-only shared value computed from others on the UI thread:
+
+```ts
+const progress = useSharedValue(0);
+const opacity = useDerivedValue(() => interpolate(progress.value, [0, 1], [0, 1]));
+const color = useDerivedValue(() =>
+  interpolateColor(progress.value, [0, 1], ['#4F46E5', '#06B6D4']),
+);
+```
+
+`interpolate` and `interpolateColor` are UI-thread functions — free to call inside worklets.
+
+---
+
+## Performance tips that actually matter
+
+<FeatureGrid
+  columns={2}
+  features={[
+    { icon: '🚫', title: 'Never call setState in a worklet', description: 'setState crosses to JS. If you need to notify JS, use runOnJS(fn)(args) — sparingly.' },
+    { icon: '🧊', title: 'Prefer transform over layout', description: 'translateX/scale/rotate do not re-layout. Animating width/top/left forces layout on every frame — costly.' },
+    { icon: '📉', title: 'Enable useNativeDriver in legacy Animated', description: 'If you must use the old API, set useNativeDriver: true. Without it, every frame goes through the bridge.' },
+    { icon: '🎯', title: 'Profile with the FPS monitor', description: 'Dev menu → Show Perf Monitor. Separate JS FPS from UI FPS so you see which thread is the bottleneck.' },
+  ]}
+/>
+
+<Callout kind="warning" title="The setState-in-worklet trap">
+Putting a `setState` inside a gesture `onUpdate` ships every frame to JS to trigger a re-render. Frame rate plummets. Use shared values + animated styles to keep UI work on the UI thread; reach for `runOnJS` only for terminal events (onEnd → navigate, finalize).
+</Callout>
+
+---
+
+## Shared element transitions
+
+In Reanimated 3.5+, shared element transitions let a view animate from one screen to another using the same `sharedTransitionTag`:
+
+```tsx
+// Screen A
+<Animated.Image source={...} sharedTransitionTag="hero-42" />
+
+// Screen B (navigated to)
+<Animated.Image source={...} sharedTransitionTag="hero-42" />
+```
+
+The image morphs between positions across the navigation transition — the kind of detail that makes an app feel native.
+
+---
+
+## Key takeaways
+
+<Callout kind="info" title="What to remember">
+- **60fps = 16.67ms/frame**. Any animation running on the JS thread can lose frames while JS is busy.
+- **Shared values + worklets + animated styles** keep animations on the UI thread end-to-end.
+- **Prefer transform properties** (translate, scale, rotate, opacity) — they avoid layout.
+- **Compose gestures** with Simultaneous, Race, and Exclusive for rich interactions.
+- **Layout animations** (entering, exiting, `layout`) are the easiest win for dynamic lists.
+- `runOnJS` is a bridge to JS — use sparingly, only for terminal events.
+- **Profile with the perf monitor** to separate JS FPS from UI FPS and pinpoint the bottleneck.
+</Callout>
+
+## Next steps
+
+→ Revisit [Architecture Overview](/docs/react-native-core/architecture) for the thread model that makes 60fps possible, or explore the [Popular Libraries](/docs/ecosystem/popular-libraries) catalog for more animation tools.

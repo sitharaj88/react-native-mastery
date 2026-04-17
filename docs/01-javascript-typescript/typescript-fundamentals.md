@@ -325,4 +325,4 @@ type FormTouched = Record<FormFields, boolean>;
 
 ## Next Steps
 
-→ Continue to [TypeScript + React](/docs/01-javascript-typescript/typescript-react)
+→ Continue to [TypeScript + React](/docs/javascript-typescript/typescript-react)

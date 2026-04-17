@@ -1,0 +1,218 @@
+---
+sidebar_position: 1
+title: Architecture
+description: React Native Bridge, JSI, Fabric, Turbo Modules, and the New Architecture
+---
+
+import {
+  Diagram,
+  BridgeDiagram,
+  ArchDiagram,
+  ThreadsDiagram,
+  RenderFlowDiagram,
+  Callout,
+  ComparisonCard,
+  FeatureGrid,
+} from '@site/src/components/Doc';
+
+# React Native Architecture
+
+<div className="module-info">
+  <div className="module-info-item">
+    <div className="label">Module</div>
+    <div className="value">3 of 13</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Duration</div>
+    <div className="value">1 Week</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Difficulty</div>
+    <div className="value">Intermediate</div>
+  </div>
+</div>
+
+## Overview
+
+React Native bridges the productivity of React with the performance of native platforms. Understanding **how** it does this — and where the costs live — is the difference between shipping a sluggish prototype and a **60‑fps enterprise app**.
+
+This module walks through both the legacy **Bridge** and the modern **JSI + Fabric + Turbo Modules** stack, with visual diagrams and side‑by‑side comparisons so you can make informed architectural decisions.
+
+---
+
+## The Three-Thread Model
+
+Every React Native app, old or new architecture, runs on **three primary threads** working in parallel. Keep them in mind — most performance issues trace back to one of them.
+
+<Diagram
+  title="Runtime threads"
+  caption="JS handles your code, Shadow runs Yoga layout, UI paints pixels. Blocking any of them drops frames."
+>
+  <ThreadsDiagram />
+</Diagram>
+
+<Callout kind="tip" title="Rule of thumb">
+If a screen feels janky, profile which thread is saturated. Slow JS? Move work to `useDeferredValue` or a worklet. Slow UI thread? Check animations and heavy synchronous native calls.
+</Callout>
+
+---
+
+## Old Architecture — The Bridge
+
+The original architecture uses an **asynchronous JSON Bridge** to ferry messages between JavaScript and native code.
+
+<Diagram
+  title="Legacy Bridge"
+  caption="Every call crosses the bridge as serialized JSON — no shared memory, no synchronous calls."
+>
+  <BridgeDiagram />
+</Diagram>
+
+### Why the Bridge became a bottleneck
+
+<FeatureGrid
+  columns={2}
+  features={[
+    { icon: '📦', title: 'Serialization overhead', description: 'Every argument and return value is converted to JSON, even for high-frequency events like scroll.' },
+    { icon: '⏳', title: 'Asynchronous only', description: 'JS can never call native synchronously, which rules out patterns like measure-then-render in one frame.' },
+    { icon: '🚧', title: 'Single-threaded funnel', description: 'All cross-language traffic queues on one bridge, making it the common source of jank.' },
+    { icon: '🧊', title: 'No shared memory', description: 'Native and JS each keep their own copy of data — large payloads double memory pressure.' },
+  ]}
+/>
+
+---
+
+## New Architecture
+
+The New Architecture (stable since RN 0.76, default in 0.79+) replaces the Bridge with three coordinated technologies: **JSI**, **Fabric**, and **Turbo Modules**, all tied together by **Codegen**.
+
+<Diagram
+  title="New Architecture stack"
+  caption="JavaScript holds C++ references through JSI. Fabric renders views, Turbo Modules expose native APIs, and the native layer does the work."
+>
+  <ArchDiagram />
+</Diagram>
+
+### Bridge vs JSI at a glance
+
+<ComparisonCard
+  left={{
+    label: 'Legacy',
+    title: 'Bridge',
+    variant: 'old',
+    points: [
+      'Asynchronous message passing',
+      'JSON serialization on every call',
+      'All native modules eagerly loaded at startup',
+      'No direct memory access between JS and native',
+      'Single JS engine (JavaScriptCore)',
+    ],
+  }}
+  right={{
+    label: 'Modern',
+    title: 'JSI',
+    variant: 'new',
+    points: [
+      'Direct C++ references from JavaScript',
+      'Synchronous or asynchronous — your choice',
+      'Turbo Modules lazy-loaded on first access',
+      'Shared memory via HostObjects & ArrayBuffers',
+      'Pluggable engines (Hermes, V8, QuickJS)',
+    ],
+  }}
+/>
+
+### Fabric — the new renderer
+
+Fabric ships an **immutable shadow tree** in C++ and coordinates the commit/mount phases directly, unlocking concurrent rendering and priority-based updates.
+
+<Diagram title="Fabric render pipeline">
+  <RenderFlowDiagram />
+</Diagram>
+
+<FeatureGrid
+  columns={3}
+  features={[
+    { icon: '⚡', title: 'Concurrent rendering', description: 'Interrupt low-priority updates when something urgent (like a gesture) happens.' },
+    { icon: '📐', title: 'Synchronous layout', description: 'Measure on any thread without a round-trip across the bridge.' },
+    { icon: '🎯', title: 'Platform-accurate', description: 'Integrates with UIKit and Android view recycling far more cleanly than UIManager did.' },
+  ]}
+/>
+
+### Turbo Modules — native APIs, on demand
+
+Turbo Modules replace the old `NativeModules` object. They are **lazy-loaded**, **type-safe** through TypeScript specs, and can be invoked synchronously when necessary.
+
+```typescript title="NativeDeviceInfo.ts — a TurboModule spec"
+import type {TurboModule} from 'react-native';
+import {TurboModuleRegistry} from 'react-native';
+
+export interface Spec extends TurboModule {
+  getDeviceName(): string;                  // sync
+  getBatteryLevel(): Promise<number>;       // async
+  setVolume(level: number): void;
+}
+
+export default TurboModuleRegistry.getEnforcing<Spec>('DeviceInfo');
+```
+
+<Callout kind="tip" title="Codegen does the grunt work">
+You write the TS spec once; Codegen generates Objective-C++, Java, and C++ scaffolding at build time. No more hand-written `RCT_EXPORT_METHOD` boilerplate.
+</Callout>
+
+---
+
+## Expo vs Bare CLI
+
+Most enterprise teams should default to **Expo with development builds**. You get EAS Build/Update, config plugins, and complete native access — without maintaining Xcode & Gradle scaffolding by hand.
+
+| Capability | Expo Managed | Expo Dev Build | Bare CLI |
+|---|---|---|---|
+| **Setup time** | Minutes | ~30 min | Hours |
+| **Native code access** | Via config plugins | ✅ Full | ✅ Full |
+| **OTA updates** | ✅ EAS Update | ✅ EAS Update | Manual (CodePush) |
+| **Cloud builds** | ✅ EAS Build | ✅ EAS Build | Self-hosted CI |
+| **Custom native modules** | Plugin ecosystem | ✅ Any module | ✅ Any module |
+| **Best for** | MVPs, internal tools | **Most production apps** | Legacy projects |
+
+<Callout kind="success" title="Enterprise recommendation">
+Start with **Expo Dev Build**. You can eject later if you need to, but you almost never will. Expo SDK 50+ supports the New Architecture out of the box.
+</Callout>
+
+---
+
+## Hermes — the default JS engine
+
+Hermes is Meta's JavaScript engine, purpose-built for React Native.
+
+<FeatureGrid
+  columns={2}
+  features={[
+    { icon: '🚀', title: '50–80% faster startup', description: 'Bytecode is produced ahead-of-time during the build — no parse cost on device.' },
+    { icon: '🧠', title: 'Lower memory', description: 'A generational GC tuned for RN workloads keeps RSS smaller than JSC.' },
+    { icon: '📦', title: 'Smaller bundles', description: 'Compact bytecode ships instead of raw JavaScript source.' },
+    { icon: '🔍', title: 'First-class debugging', description: 'Chrome DevTools + React DevTools over the Hermes inspector protocol.' },
+  ]}
+/>
+
+```js
+// Runtime check
+const isHermes = () => !!global.HermesInternal;
+console.log('Hermes enabled:', isHermes());
+```
+
+---
+
+## Key takeaways
+
+<Callout kind="info" title="What to remember">
+- **Three threads** run in parallel: JS, Shadow (Yoga), and UI. Profile them independently.
+- The **Bridge** is legacy — JSON serialization and async-only calls were its downfall.
+- **JSI** gives JavaScript direct C++ references. **Fabric** renders concurrently. **Turbo Modules** expose native APIs lazily and type-safely.
+- **Hermes** is the production default; enable it for every app.
+- **Expo Dev Build** is the pragmatic starting point for most teams.
+</Callout>
+
+## Next steps
+
+→ Continue to [Core Components](/docs/react-native-core/core-components)
