@@ -1,0 +1,266 @@
+---
+sidebar_position: 1
+title: App Publishing
+description: Deep dive into shipping to the App Store and Google Play - builds, signing, metadata, review processes, and rollout strategies
+---
+
+import {Callout, FeatureGrid, ComparisonCard, StepList} from '@site/src/components/Doc';
+
+# App Publishing
+
+<div className="module-info">
+  <div className="module-info-item">
+    <div className="label">Module</div>
+    <div className="value">12 of 13</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Duration</div>
+    <div className="value">1 Week</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Difficulty</div>
+    <div className="value">Advanced</div>
+  </div>
+</div>
+
+## The last mile is the hardest
+
+You've built the app. Now you have to convince **two gatekeepers** (Apple and Google) to ship it, keep it compliant with policies that change every quarter, sign builds with keys that can lock you out permanently if lost, and handle rollouts without burning your users.
+
+Shipping is a process, not an event. Set up the pipeline once; ship weekly forever.
+
+<Callout kind="tip" title="The only mindset that scales">
+Treat publishing as **code**. Every build, every signing key, every metadata string belongs in version control or a secret manager. Manual "log into the console and tick a box" workflows fail silently and cost hours of debugging on launch day.
+</Callout>
+
+---
+
+## EAS Build — the path of least resistance
+
+If you're on Expo (managed or bare), **EAS Build** handles Xcode, Android SDK, provisioning profiles, and keystores in the cloud. No local tooling gymnastics.
+
+```bash
+npm install -g eas-cli
+eas login
+eas build:configure
+```
+
+```json title="eas.json"
+{
+  "build": {
+    "development": {
+      "developmentClient": true,
+      "distribution": "internal",
+      "channel": "development"
+    },
+    "preview": {
+      "distribution": "internal",
+      "channel": "preview",
+      "ios": {"simulator": false},
+      "android": {"buildType": "apk"}
+    },
+    "production": {
+      "channel": "production",
+      "autoIncrement": true
+    }
+  },
+  "submit": {
+    "production": {
+      "ios": {"appleId": "you@example.com", "ascAppId": "1234567890"},
+      "android": {"serviceAccountKeyPath": "./pc-api-key.json", "track": "production"}
+    }
+  }
+}
+```
+
+Builds run in EAS Cloud, produce downloadable IPAs/AABs or submit straight to the stores.
+
+---
+
+## Signing keys — the artifacts you cannot lose
+
+<FeatureGrid
+  columns={2}
+  features={[
+    { icon: '🍎', title: 'iOS — Apple Developer', description: 'Provisioning profile + distribution certificate. Expo can auto-manage; for enterprise teams use Fastlane Match with a private git repo.' },
+    { icon: '🤖', title: 'Android — Keystore', description: 'A .jks file + password. Lose it and you can never update the app. Store encrypted in version control or 1Password/Vault.' },
+  ]}
+/>
+
+<Callout kind="danger" title="The Android keystore is irreplaceable">
+If you lose the keystore, the only way to update your app is to **publish a new app with a new package ID** — losing your Play Store reviews, download history, and URL. Back up the keystore file AND its password in three separate secure locations before the first production build.
+</Callout>
+
+### Google Play App Signing
+
+Opt into Play App Signing (now default for new apps). Google manages your production signing key; you upload signed AABs with an **upload key** you control. Lose the upload key? Google regenerates it. Much safer than the pre-2017 model.
+
+---
+
+## Versioning — semver + build numbers
+
+Two numbers matter:
+
+1. **Marketing version** (`1.4.2`) — visible to users. Follow semver: MAJOR.MINOR.PATCH.
+2. **Build number** — monotonically increasing integer unique per store submission.
+
+```json title="app.json"
+{
+  "expo": {
+    "version": "1.4.2",
+    "ios": {"buildNumber": "142"},
+    "android": {"versionCode": 142}
+  }
+}
+```
+
+EAS Build can auto-increment build numbers per submission (`"autoIncrement": true`). Don't hand-edit.
+
+---
+
+## Store metadata — the review makes or breaks you
+
+<StepList
+  steps={[
+    {title: 'Screenshots', description: 'Required at every device size. Keep copy in images short — translation is expensive. Use Fastlane frameit or Figma templates.'},
+    {title: 'App description', description: 'First 2 lines matter most (appear in listings). Lead with the value prop, not the feature list.'},
+    {title: 'Keywords (iOS)', description: '100 chars, comma-separated, no duplicates of your app name. Research with Sensor Tower or App Annie.'},
+    {title: 'Privacy policy URL', description: 'Required. Must match what your app actually does.'},
+    {title: 'Support URL', description: 'A real page. Don\'t send users to a 404.'},
+    {title: 'Content rating', description: 'Answer honestly — misrating delays review 48+ hours.'},
+    {title: 'App Privacy (iOS)', description: 'Declare every data type collected. Google Play has an equivalent Data Safety section.'},
+  ]}
+/>
+
+Fastlane's **deliver** (iOS) and **supply** (Android) let you keep all of this metadata in text files in your repo. PRs review copy changes; releases publish automatically.
+
+---
+
+## iOS App Store — review survival
+
+App Review rejects 10–15% of submissions. Top reasons:
+
+<FeatureGrid
+  columns={2}
+  features={[
+    { icon: '📝', title: 'Missing demo account', description: 'If the app requires login, provide working credentials in App Review Information. Instant rejection without it.' },
+    { icon: '🔐', title: 'Using private APIs', description: 'Some libraries call private iOS APIs. Scan with the Archive organizer before submission.' },
+    { icon: '💰', title: 'Bypassing IAP', description: 'Digital goods MUST use Apple\'s In-App Purchase. Physical goods and ads use regular payment.' },
+    { icon: '🌐', title: 'Broken web links', description: 'Every Support URL, Privacy URL, footer link is checked. 404s = rejection.' },
+    { icon: '📱', title: 'Crashes on iPad', description: 'Reviewers test on iPad even if you target iPhone. At least provide a landscape-aware layout.' },
+    { icon: '🎭', title: 'Account deletion required', description: 'Since 2022, in-app account deletion is required — not just "email support".' },
+  ]}
+/>
+
+**Beta through TestFlight** for at least a week before production. Real users find real bugs your team misses.
+
+---
+
+## Google Play — staged rollouts
+
+Play's review is typically faster than Apple's, but policies are just as strict (Target API, Data Safety, Permissions).
+
+**Use staged rollouts** — release to 5%, then 20%, then 50%, then 100%. If crash metrics spike, halt the rollout. The Play Console does this automatically; always use it.
+
+```
+Release → Production → Create new release
+  Rollout percentage: 5%
+```
+
+---
+
+## OTA updates — ship fixes without a store review
+
+Native code requires a new build + store review. **JS-only changes** can be shipped **over-the-air** via EAS Update (Expo) or CodePush (bare).
+
+```bash
+eas update --branch production --message "Fix cart crash"
+```
+
+Every user opens the app → it downloads the new bundle → applies on next restart.
+
+<Callout kind="warning" title="The Apple limit">
+Apple's guidelines allow JavaScript OTA updates but **require the app's core functionality to match the reviewed build**. Don't use OTA to sneak in features that would have been rejected; you risk account termination.
+</Callout>
+
+### OTA workflow
+
+- **Hotfix JS bugs** — push OTA same-day.
+- **Add features** — prefer full store release for review + discoverability.
+- **Native changes** — always a full release.
+
+---
+
+## Release channels
+
+<ComparisonCard
+  left={{
+    label: 'Development → Preview',
+    title: 'Internal testing',
+    variant: 'neutral',
+    points: [
+      'Development: dev client, hot reload, debug logs',
+      'Preview: release-mode build, internal distribution (TestFlight / Play Internal)',
+      'Stakeholders test without app store submission',
+      'CI builds per PR',
+    ],
+  }}
+  right={{
+    label: 'Staging → Production',
+    title: 'External release',
+    variant: 'new',
+    points: [
+      'Staging: release-mode against staging API, external testers',
+      'Production: store-released build against prod API',
+      'OTA updates between store releases',
+      'Staged rollouts on Android; phased release on iOS',
+    ],
+  }}
+/>
+
+---
+
+## The release playbook — step by step
+
+<StepList
+  steps={[
+    {title: 'Feature freeze + regression', description: '48 hours before release, no new commits to main except bug fixes. Run full E2E + device matrix.'},
+    {title: 'Bump version + build number', description: 'Merge to main; CI tags the release.'},
+    {title: 'Submit to TestFlight + Play Internal', description: 'Automated via eas submit. Notify the release tester Slack channel.'},
+    {title: 'Smoke test on real devices', description: 'Minimum: latest iPhone, oldest supported iPhone, mid-tier Android, latest Android.'},
+    {title: 'Submit to App Review + Play Review', description: 'Apple: 1–3 day review. Play: few hours. Keep a demo account ready.'},
+    {title: 'Staged rollout', description: 'Android 5% → 20% → 50% → 100% over 72 hours. iOS phased release over 7 days.'},
+    {title: 'Monitor crash rate + key metrics', description: 'Sentry, Firebase Crashlytics dashboards. If crash-free users drops below 99.5%, halt and hotfix.'},
+    {title: 'Post-release OTA readiness', description: 'Keep `eas update` ready for JS hotfixes in the first 48 hours.'},
+  ]}
+/>
+
+---
+
+## Common pitfalls
+
+- **Expired iOS provisioning profiles** — rebuild / rotate before the expiry date.
+- **Google upload key lost** — reset via Play Console if you use Play App Signing; irreversible otherwise.
+- **Privacy manifest (iOS 17+)** — declare tracking domains and required reasons APIs. Missing = rejection.
+- **Android TargetSDK lag** — Play requires targeting latest SDK within ~12 months. Plan upgrades.
+- **Permission declarations** — every requested permission needs a plain-English reason string in app.json.
+
+---
+
+## Key takeaways
+
+<Callout kind="info" title="What to remember">
+- **EAS Build** eliminates 90% of local signing/provisioning pain.
+- **The Android keystore is irreplaceable** — back up in three secure locations.
+- **Opt into Google Play App Signing** — Google manages the production key; you only guard the upload key.
+- **Semver + monotonic build number** — auto-increment via CI, never by hand.
+- **Store metadata as code** with Fastlane deliver/supply — review copy changes via PR.
+- **TestFlight beta for a week** catches bugs your team misses.
+- **Staged rollouts** on Google Play; phased release on iOS. Halt on crash spikes.
+- **OTA updates** for JS hotfixes; native changes always require a new store build.
+- **Release playbook as code** — every step automated, every step repeatable.
+</Callout>
+
+## Next steps
+
+→ Continue to [CI/CD Pipelines](/docs/publishing-deployment/cicd-pipelines) to automate the playbook, or [Operations](/docs/publishing-deployment/operations) for post-launch monitoring and incident response.

@@ -1,0 +1,405 @@
+---
+sidebar_position: 3
+title: Persistence
+description: Deep dive into data persistence in React Native - AsyncStorage, MMKV, SQLite, SecureStore, encryption, and store rehydration
+---
+
+import {Callout, FeatureGrid, ComparisonCard, LibraryGrid} from '@site/src/components/Doc';
+
+# Persistence
+
+<div className="module-info">
+  <div className="module-info-item">
+    <div className="label">Module</div>
+    <div className="value">5 of 13</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Duration</div>
+    <div className="value">2 Days</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Difficulty</div>
+    <div className="value">Intermediate</div>
+  </div>
+</div>
+
+## Choose the right storage for the job
+
+"Save it to the device" is four different problems with four different answers. A 5-byte preference flag and a 50,000-row offline catalog should not use the same API. Pick wrong and your app pays in startup latency, file size, or security holes.
+
+<Callout kind="tip" title="The four storage tools">
+- **MMKV** for hot, small key-value (preferences, session, hot caches).
+- **SQLite** (op-sqlite) for structured/queryable data (offline catalogs, chat history).
+- **SecureStore / Keychain** for secrets (tokens, biometric-protected keys).
+- **FileSystem** for blobs (images, downloads, exported docs).
+
+AsyncStorage is the legacy default — slower than MMKV, no querying. Migrate when you can.
+</Callout>
+
+---
+
+## The performance gap
+
+<ComparisonCard
+  left={{
+    label: 'AsyncStorage',
+    title: 'Legacy default',
+    variant: 'old',
+    points: [
+      'Async API (Promise per call)',
+      '~1ms per get even for tiny values',
+      'Backed by SQLite (Android) / files (iOS)',
+      'JSON serialization required',
+      'Fine for occasional reads; bad for hot paths',
+    ],
+  }}
+  right={{
+    label: 'MMKV',
+    title: 'Modern default',
+    variant: 'new',
+    points: [
+      'Synchronous API — no await needed',
+      '~30x faster than AsyncStorage',
+      'Backed by mmap-ed files (memory-mapped I/O)',
+      'Built-in encryption option',
+      'Native types: string, number, boolean, Buffer',
+    ],
+  }}
+/>
+
+---
+
+## MMKV — the fast key-value store
+
+```bash
+npm install react-native-mmkv
+```
+
+```ts title="src/lib/storage.ts"
+import {MMKV} from 'react-native-mmkv';
+
+export const storage = new MMKV({
+  id: 'app',
+  encryptionKey: 'optional-32-byte-key',
+});
+
+storage.set('user.name', 'Alice');
+storage.set('user.id', 42);
+storage.set('isOnboarded', true);
+storage.set('user.profile', JSON.stringify(profile));    // objects → JSON
+
+const name = storage.getString('user.name');
+const id = storage.getNumber('user.id');
+const isOnboarded = storage.getBoolean('isOnboarded');
+const profile = JSON.parse(storage.getString('user.profile') ?? 'null');
+
+storage.delete('user.name');
+storage.clearAll();
+```
+
+Synchronous reads mean **no await** at startup. Splash screens that need session data render instantly instead of after a Promise round-trip.
+
+For React, there's a hook that auto-subscribes:
+
+```ts
+import {useMMKVString, useMMKVBoolean} from 'react-native-mmkv';
+
+const [name, setName] = useMMKVString('user.name');
+const [isDark, setIsDark] = useMMKVBoolean('theme.dark');
+```
+
+Reactive across components — set in one place, every consumer re-renders.
+
+---
+
+## Multiple instances
+
+```ts
+export const userStorage = new MMKV({id: 'user'});
+export const cacheStorage = new MMKV({id: 'cache'});
+export const secureStorage = new MMKV({id: 'secrets', encryptionKey: getKeyFromKeychain()});
+```
+
+Each instance is a separate file. Drop a whole bucket on logout:
+
+```ts
+function signOut() {
+  userStorage.clearAll();
+  cacheStorage.clearAll();
+  // keep app preferences in another instance
+}
+```
+
+---
+
+## SecureStore / Keychain — secrets
+
+Tokens, biometric-protected keys, encryption seeds belong in the **OS-level secure enclave**: Keychain on iOS, EncryptedSharedPreferences / Keystore on Android.
+
+```bash
+npx expo install expo-secure-store
+```
+
+```ts
+import * as SecureStore from 'expo-secure-store';
+
+await SecureStore.setItemAsync('refresh_token', token, {
+  requireAuthentication: true,                // FaceID/TouchID/biometric
+  keychainAccessible: SecureStore.WHEN_UNLOCKED,
+});
+
+const token = await SecureStore.getItemAsync('refresh_token');
+await SecureStore.deleteItemAsync('refresh_token');
+```
+
+`requireAuthentication: true` triggers FaceID prompt on every read — use for high-value secrets only.
+
+For JWT access tokens (short-lived), MMKV with encryption is usually enough. For the long-lived **refresh token**, always use SecureStore.
+
+<Callout kind="warning" title="What NOT to put in secure store">
+- Large blobs (max ~few KB depending on platform).
+- Anything you read on every render — Keychain reads are slow (10s of ms with biometric).
+- Public data that doesn't need protection.
+</Callout>
+
+---
+
+## SQLite — structured/queryable data
+
+When you need `WHERE`, `JOIN`, or you have thousands of rows:
+
+```bash
+npm install @op-engineering/op-sqlite
+```
+
+```ts
+import {open} from '@op-engineering/op-sqlite';
+
+const db = open({name: 'app.db'});
+
+db.execute(`
+  CREATE TABLE IF NOT EXISTS messages (
+    id TEXT PRIMARY KEY,
+    chat_id TEXT NOT NULL,
+    body TEXT,
+    created_at INTEGER,
+    FOREIGN KEY (chat_id) REFERENCES chats(id)
+  );
+  CREATE INDEX IF NOT EXISTS idx_messages_chat ON messages(chat_id, created_at DESC);
+`);
+
+// Insert
+db.execute('INSERT INTO messages (id, chat_id, body, created_at) VALUES (?, ?, ?, ?)',
+  [id, chatId, body, Date.now()]);
+
+// Query
+const result = db.execute(
+  'SELECT * FROM messages WHERE chat_id = ? ORDER BY created_at DESC LIMIT 50',
+  [chatId],
+);
+const messages = result.rows;
+
+// Transaction
+db.transaction(tx => {
+  for (const msg of toInsert) {
+    tx.execute('INSERT INTO messages ...', [...]);
+  }
+});
+```
+
+**op-sqlite** is the modern best-in-class — JSI-based, ~10x faster than `react-native-sqlite-storage`, supports prepared statements, transactions, encryption (SQLCipher), and reactive queries.
+
+For a higher-level API (ORM-ish), pair with **Drizzle ORM** or **Kysely**:
+
+```ts
+import {drizzle} from 'drizzle-orm/op-sqlite';
+const orm = drizzle(db);
+const recent = await orm.select().from(messages).where(eq(messages.chatId, id)).limit(50);
+```
+
+Type-safe queries derived from schema. Recommended for any non-trivial schema.
+
+---
+
+## File system
+
+```bash
+npx expo install expo-file-system
+```
+
+```ts
+import * as FileSystem from 'expo-file-system';
+
+// Document directory: persists, included in iCloud/Auto-backup
+const path = FileSystem.documentDirectory + 'profile.jpg';
+
+// Cache directory: OS may delete; don't store user data
+const tmp = FileSystem.cacheDirectory + 'temp.zip';
+
+await FileSystem.writeAsStringAsync(path, data, {encoding: FileSystem.EncodingType.Base64});
+const data = await FileSystem.readAsStringAsync(path);
+
+await FileSystem.downloadAsync(url, path);
+const info = await FileSystem.getInfoAsync(path);   // exists, size, modificationTime
+await FileSystem.deleteAsync(path);
+
+// Streaming download with progress
+const downloader = FileSystem.createDownloadResumable(url, path, {}, progress => {
+  setPct(progress.totalBytesWritten / progress.totalBytesExpectedToWrite);
+});
+await downloader.downloadAsync();
+```
+
+**document vs cache** is a frequent bug source. User-generated photos go in `documentDirectory`; HTTP caches go in `cacheDirectory` (OS may purge to reclaim space).
+
+---
+
+## Hydrating Zustand from MMKV
+
+```ts
+import {create} from 'zustand';
+import {persist, createJSONStorage} from 'zustand/middleware';
+import {MMKV} from 'react-native-mmkv';
+
+const storage = new MMKV();
+
+const mmkvStorage = {
+  setItem: (k: string, v: string) => storage.set(k, v),
+  getItem: (k: string) => storage.getString(k) ?? null,
+  removeItem: (k: string) => storage.delete(k),
+};
+
+export const useUserStore = create(
+  persist(
+    set => ({
+      user: null,
+      setUser: (user) => set({user}),
+    }),
+    {
+      name: 'user-store',
+      storage: createJSONStorage(() => mmkvStorage),
+      partialize: state => ({user: state.user}),    // pick what to persist
+      version: 1,
+      migrate: (persisted, fromVersion) => {
+        if (fromVersion === 0) { /* upgrade */ }
+        return persisted;
+      },
+    },
+  ),
+);
+```
+
+`partialize` is critical — never persist transient state (loading flags, modal open, query results).
+
+`migrate` lets you evolve the persisted shape without crashing on existing installs. Bump `version` whenever the shape changes.
+
+---
+
+## Hydration timing — don't block, don't flash
+
+```tsx
+const hydrated = useUserStore.persist.hasHydrated();
+
+if (!hydrated) return <SplashScreen />;
+return <App />;
+```
+
+Or use the `onRehydrateStorage` callback to coordinate with a splash screen. With MMKV's synchronous API, hydration is instant — you rarely need this dance.
+
+---
+
+## Encryption strategy
+
+```ts
+// Key derivation: pull the encryption key from Keychain on first launch
+async function getMmkvKey(): Promise<string> {
+  let key = await SecureStore.getItemAsync('mmkv_key');
+  if (!key) {
+    key = bytesToHex(crypto.getRandomValues(new Uint8Array(32)));
+    await SecureStore.setItemAsync('mmkv_key', key);
+  }
+  return key;
+}
+
+const key = await getMmkvKey();
+const storage = new MMKV({id: 'secure', encryptionKey: key});
+```
+
+The MMKV file is now encrypted at rest. The key lives in OS-protected Keychain. Two layers of protection without per-write latency.
+
+---
+
+## Migrations from AsyncStorage
+
+```ts
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import {MMKV} from 'react-native-mmkv';
+
+const mmkv = new MMKV();
+
+async function migrate() {
+  if (mmkv.getBoolean('migrated.v1')) return;
+  const keys = await AsyncStorage.getAllKeys();
+  for (const k of keys) {
+    const v = await AsyncStorage.getItem(k);
+    if (v != null) mmkv.set(k, v);
+  }
+  await AsyncStorage.multiRemove(keys);
+  mmkv.set('migrated.v1', true);
+}
+
+await migrate();
+```
+
+Run once on app start. Fast even for thousands of keys.
+
+---
+
+## Library landscape
+
+<LibraryGrid columns={3} libraries={[
+  {name: 'react-native-mmkv', tagline: 'Fast key-value', description: 'Synchronous, encrypted, ~30x faster than AsyncStorage. The new default.', url: 'https://github.com/mrousavy/react-native-mmkv', recommended: true},
+  {name: '@op-engineering/op-sqlite', tagline: 'Fastest SQLite', description: 'JSI-based, prepared statements, SQLCipher, reactive queries.', url: 'https://github.com/OP-Engineering/op-sqlite', recommended: true},
+  {name: 'expo-secure-store', tagline: 'Keychain wrapper', description: 'Native secure storage with optional biometric gating.', url: 'https://docs.expo.dev/versions/latest/sdk/securestore/', recommended: true},
+  {name: 'Drizzle ORM', tagline: 'Type-safe SQL', description: 'TS-native ORM that pairs with op-sqlite. Schema-driven types.', url: 'https://orm.drizzle.team', recommended: true},
+  {name: 'WatermelonDB', tagline: 'Reactive offline DB', description: 'Lazy-loaded, reactive, sync-friendly. Good for very large datasets.', url: 'https://watermelondb.dev'},
+  {name: 'expo-file-system', tagline: 'Files & downloads', description: 'Document/cache directories, base64, streaming downloads with progress.', url: 'https://docs.expo.dev/versions/latest/sdk/filesystem/'},
+  {name: 'AsyncStorage', tagline: 'Legacy KV', description: 'Still works; slower. Keep for compatibility, migrate to MMKV when possible.', url: 'https://react-native-async-storage.github.io/async-storage/'},
+  {name: 'redux-persist', tagline: 'Redux rehydration', description: 'Persist Redux state across launches. Pair with MMKV adapter.', url: 'https://github.com/rt2zz/redux-persist'},
+  {name: 'TanStack Query persister', tagline: 'Query cache to disk', description: 'Persist server cache across launches; instant offline reads.', url: 'https://tanstack.com/query/latest/docs/react/plugins/persistQueryClient'},
+]} />
+
+---
+
+## Common pitfalls
+
+<FeatureGrid
+  columns={2}
+  features={[
+    { icon: '🐛', title: 'Persisting transient state', description: 'Loading flags, fetched data, modal-open survive across launches and confuse users.' },
+    { icon: '🐛', title: 'No version + migrate', description: 'Schema changes crash existing users on update.' },
+    { icon: '🐛', title: 'Storing JWT in MMKV without encryption', description: 'Rooted devices can read the file. Use encryption + SecureStore for refresh token.' },
+    { icon: '🐛', title: 'Wrong file directory', description: 'User photos in cacheDirectory disappear; tmp downloads in documentDirectory bloat backups.' },
+    { icon: '🐛', title: 'Many small SQLite inserts', description: 'Each is a transaction. Wrap in db.transaction for 100x speedup.' },
+  ]}
+/>
+
+---
+
+## Key takeaways
+
+<Callout kind="info" title="What to remember">
+- **MMKV** for hot key-value (preferences, session, small caches) — synchronous, fast.
+- **SQLite (op-sqlite + Drizzle)** for queryable structured data.
+- **SecureStore / Keychain** for refresh tokens and high-value secrets.
+- **expo-file-system** for blobs; right directory matters (document vs cache).
+- **Encrypt MMKV with a key from Keychain** for two layers of protection.
+- **Persist only what's truly state**, never transient flags or fetched data.
+- **Versioned migrations** are mandatory once your store is in production.
+- **Wrap bulk SQLite writes** in transactions.
+- **One-shot migration** from AsyncStorage on first launch.
+</Callout>
+
+## Next steps
+
+→ Continue to [Database & Storage (Firebase)](/docs/firebase-backend/database-storage) for the cloud counterpart.

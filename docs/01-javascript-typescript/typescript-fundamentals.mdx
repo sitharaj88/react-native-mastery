@@ -1,0 +1,357 @@
+---
+sidebar_position: 3
+title: TypeScript Fundamentals
+description: Deep dive into TypeScript - types, inference, narrowing, generics, and the patterns that make production code safer
+---
+
+import {Callout, FeatureGrid, ComparisonCard} from '@site/src/components/Doc';
+
+# TypeScript Fundamentals
+
+<div className="module-info">
+  <div className="module-info-item">
+    <div className="label">Module</div>
+    <div className="value">1 of 13</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Duration</div>
+    <div className="value">3 Days</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Difficulty</div>
+    <div className="value">Intermediate</div>
+  </div>
+</div>
+
+## Why TypeScript is the React Native default
+
+Every modern RN starter (Expo, RN CLI, Ignite) ships TypeScript. Every popular library publishes types. Every major company has migrated. The reason: types catch entire bug categories at compile time — undefined access, wrong argument shape, typos — that would otherwise crash at runtime on a user's phone.
+
+<Callout kind="tip" title="The investment math">
+You write ~10% more characters; you eliminate ~30% of runtime bugs and unlock IDE features that save hours weekly. Within a week of practice, you write TypeScript faster than untyped JS.
+</Callout>
+
+---
+
+## Primitives and inference
+
+```ts
+let n = 5;          // inferred: number
+let s = 'hi';       // inferred: string
+let b = true;       // inferred: boolean
+let u: number;      // explicit; not yet assigned
+
+const c = 'fixed';  // inferred: 'fixed' (literal type)
+let m = 'mut';      // inferred: string (widened)
+```
+
+**Lean on inference.** Annotate function signatures and exported APIs; let TypeScript infer locals.
+
+```ts
+// Bad — redundant
+const items: number[] = [1, 2, 3];
+const sum: number = items.reduce((a: number, b: number) => a + b, 0);
+
+// Good
+const items = [1, 2, 3];
+const sum = items.reduce((a, b) => a + b, 0);
+```
+
+---
+
+## Object types — interface vs type
+
+```ts
+interface User {
+  id: string;
+  name: string;
+  email?: string;       // optional
+  readonly createdAt: Date;
+}
+
+type Point = {x: number; y: number};
+```
+
+**Both work.** Differences:
+
+- `interface` can be **declaration-merged** — multiple `interface User` blocks combine.
+- `type` can express **unions and intersections** that interfaces can't.
+
+Convention: `type` for unions/aliases/utility types, `interface` for object shapes that consumers might extend. Pick one, be consistent.
+
+---
+
+## Arrays, tuples, and readonly
+
+```ts
+const nums: number[] = [1, 2, 3];
+const matrix: number[][] = [[1, 2], [3, 4]];
+const point: [number, number] = [1, 2];           // tuple — fixed length
+const named: [name: string, age: number] = ['A', 30];
+
+const frozen: readonly number[] = [1, 2, 3];
+frozen.push(4);                                    // ❌ error
+```
+
+`readonly` and `as const` are how you communicate "don't mutate this":
+
+```ts
+const tabs = ['Home', 'Profile', 'Settings'] as const;
+type Tab = typeof tabs[number];                   // 'Home' | 'Profile' | 'Settings'
+```
+
+---
+
+## Union and intersection types
+
+```ts
+type Status = 'idle' | 'loading' | 'success' | 'error';
+
+type Cat = {kind: 'cat'; meow: () => void};
+type Dog = {kind: 'dog'; bark: () => void};
+type Pet = Cat | Dog;                  // either
+
+type Trackable = {id: string};
+type TrackedPet = Pet & Trackable;     // both
+```
+
+Discriminated unions (the `kind` field above) are the **single most useful TS pattern**. They let TypeScript narrow types based on a tag:
+
+```ts
+function speak(p: Pet) {
+  if (p.kind === 'cat') p.meow();      // TS knows p is Cat here
+  else p.bark();                        // TS knows p is Dog here
+}
+```
+
+---
+
+## Functions
+
+```ts
+function add(a: number, b: number): number { return a + b; }
+
+const sub = (a: number, b: number): number => a - b;
+
+// Optional and default params
+function greet(name: string, greeting = 'Hello', shout?: boolean) {
+  const msg = `${greeting}, ${name}`;
+  return shout ? msg.toUpperCase() : msg;
+}
+
+// Function type
+type Handler = (event: Event) => void;
+const onClick: Handler = e => console.log(e);
+
+// Overloads
+function fmt(value: number): string;
+function fmt(value: Date): string;
+function fmt(value: number | Date): string {
+  return value instanceof Date ? value.toISOString() : value.toFixed(2);
+}
+```
+
+---
+
+## Narrowing — TypeScript's superpower
+
+TypeScript follows control flow to narrow types:
+
+```ts
+function process(x: string | number | null) {
+  if (x === null) return;
+  if (typeof x === 'string') {
+    return x.toUpperCase();    // x: string here
+  }
+  return x.toFixed(2);          // x: number here
+}
+```
+
+Tools for narrowing:
+
+- `typeof x === 'string'` — primitives
+- `x instanceof Date` — class instances
+- `x.kind === 'cat'` — discriminated union tag
+- `'method' in x` — property check
+- Type guards: `function isUser(x: unknown): x is User { ... }`
+
+---
+
+## Generics
+
+Reusable code that preserves types:
+
+```ts
+function first<T>(arr: T[]): T | undefined { return arr[0]; }
+
+first([1, 2, 3]);          // T inferred as number → returns number | undefined
+first(['a', 'b']);         // T inferred as string → returns string | undefined
+
+// Constraints
+function longer<T extends {length: number}>(a: T, b: T): T {
+  return a.length >= b.length ? a : b;
+}
+
+// Multiple type parameters
+function pair<A, B>(a: A, b: B): [A, B] { return [a, b]; }
+```
+
+Generics are how `useState`, `useMemo`, `Array.map`, `fetch().json()`, and every utility library stays type-safe.
+
+---
+
+## Utility types
+
+TypeScript ships dozens; the workhorses:
+
+```ts
+type User = {id: string; name: string; email: string};
+
+Partial<User>          // {id?: string; name?: string; email?: string}
+Required<User>         // all keys required
+Readonly<User>         // all readonly
+Pick<User, 'id'>       // {id: string}
+Omit<User, 'email'>    // {id: string; name: string}
+Record<string, User>   // {[key: string]: User}
+ReturnType<typeof fn>  // function's return type
+Parameters<typeof fn>  // tuple of param types
+Awaited<Promise<T>>    // T
+NonNullable<T>         // T excluding null/undefined
+```
+
+```ts
+// Real example: form state from a model
+type FormState<T> = {[K in keyof T]: {value: T[K]; error?: string}};
+type UserForm = FormState<User>;
+// {id: {value: string; error?: string}; name: {...}; email: {...}}
+```
+
+---
+
+## any vs unknown vs never
+
+<ComparisonCard
+  left={{
+    label: 'Avoid',
+    title: 'any',
+    variant: 'old',
+    points: [
+      'Disables type checking entirely',
+      'Propagates silently through your code',
+      'Single any can void hours of type safety',
+      'Ban with @typescript-eslint/no-explicit-any',
+    ],
+  }}
+  right={{
+    label: 'Prefer',
+    title: 'unknown',
+    variant: 'new',
+    points: [
+      'Type-safe escape hatch',
+      'Forces narrowing before use',
+      'Use for JSON.parse, fetch responses, message payloads',
+      'Then validate with Zod or a type guard',
+    ],
+  }}
+/>
+
+`never` is the empty type — used for exhaustiveness checks:
+
+```ts
+function area(s: Shape) {
+  switch (s.kind) {
+    case 'circle': return Math.PI * s.r ** 2;
+    case 'square': return s.side ** 2;
+    default: const _exhaustive: never = s;  // compile error if a Shape variant is unhandled
+            return _exhaustive;
+  }
+}
+```
+
+---
+
+## Type assertions and guards
+
+```ts
+const el = document.getElementById('app') as HTMLDivElement;   // assertion
+const num = JSON.parse(s) as number;                            // trust the source
+
+// Type guard — returns narrowed type
+function isUser(x: unknown): x is User {
+  return typeof x === 'object' && x !== null && 'id' in x && 'name' in x;
+}
+
+// Schema validation — preferred at boundaries
+import {z} from 'zod';
+const UserSchema = z.object({id: z.string(), name: z.string(), email: z.string().email()});
+const parsed = UserSchema.parse(jsonResponse);   // throws on mismatch; type is User
+```
+
+**At system boundaries (network, storage, IPC), validate. Don't assert.** Assertions lie; Zod tells the truth.
+
+---
+
+## Modules, declarations, and ambient types
+
+```ts
+// Re-export
+export type {User} from './types';
+
+// Declare types for an untyped library
+declare module 'untyped-library' {
+  export function doStuff(x: number): string;
+}
+
+// Augment global types (rare)
+declare global {
+  interface Window { myFlag?: boolean; }
+}
+```
+
+For React Navigation, augment `ReactNavigation.RootParamList` so `useNavigation()` is typed everywhere:
+
+```ts
+declare global {
+  namespace ReactNavigation {
+    interface RootParamList extends RootStackParamList {}
+  }
+}
+```
+
+---
+
+## Strict mode — turn it all on
+
+```json title="tsconfig.json"
+{
+  "compilerOptions": {
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "exactOptionalPropertyTypes": true
+  }
+}
+```
+
+`strict` enables 7 flags including `strictNullChecks`. The remaining three above add: index access returns `T | undefined`, override must be explicit, and optional means exactly optional (not `T | undefined`).
+
+This level of strictness will reject more code; it also rejects more bugs.
+
+---
+
+## Key takeaways
+
+<Callout kind="info" title="What to remember">
+- **Lean on inference**; annotate signatures and exported APIs.
+- **Discriminated unions** with a `kind` tag enable narrowing.
+- **Generics** preserve types through transformations.
+- **Utility types** (Partial, Pick, Omit, Record, ReturnType) compose powerful types.
+- **Avoid `any`**; reach for `unknown` and narrow.
+- **`never`** enables exhaustiveness checks.
+- **Validate at boundaries with Zod**; assertions lie.
+- **strict mode + noUncheckedIndexedAccess** is the production baseline.
+</Callout>
+
+## Next steps
+
+→ Continue to [TypeScript with React](/docs/javascript-typescript/typescript-react) for component props, hooks, and event types.

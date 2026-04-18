@@ -1,0 +1,344 @@
+---
+sidebar_position: 4
+title: Operations & Monitoring
+description: Deep dive into production operations - error tracking, RUM, logging, alerting, on-call, feature flags, kill switches, and OTA rollback
+---
+
+import {Callout, FeatureGrid, ComparisonCard, LibraryGrid} from '@site/src/components/Doc';
+
+# Operations & Monitoring
+
+<div className="module-info">
+  <div className="module-info-item">
+    <div className="label">Module</div>
+    <div className="value">12 of 13</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Duration</div>
+    <div className="value">2 Days</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Difficulty</div>
+    <div className="value">Advanced</div>
+  </div>
+</div>
+
+## What "shipping it" actually means
+
+Tap "Submit" in App Store Connect and the work has just begun. Every release brings:
+
+- **Crashes** that QA missed because they need a specific device/OS combo.
+- **Performance regressions** invisible on engineers' iPhone 15 Pro.
+- **API failures** that ripple from the backend you don't own.
+- **User confusion** about a button that made sense in design review.
+
+Operations is the discipline of knowing — within minutes, not days — what's wrong and being able to do something about it without shipping another release.
+
+<Callout kind="tip" title="The four operational pillars">
+**Errors** (Sentry/Crashlytics), **Metrics** (Firebase Performance / Datadog RUM), **Logs** (structured + searchable), **Flags** (LaunchDarkly / Statsig / Remote Config). Together they let you detect, diagnose, and respond.
+</Callout>
+
+---
+
+## Error tracking — Sentry
+
+```bash
+npx expo install sentry-expo
+```
+
+```ts title="App.tsx"
+import * as Sentry from 'sentry-expo';
+
+Sentry.init({
+  dsn: process.env.SENTRY_DSN,
+  enableInExpoDevelopment: false,
+  tracesSampleRate: 0.2,         // 20% of transactions for perf monitoring
+  profilesSampleRate: 0.1,        // 10% profiled
+  environment: process.env.APP_ENV,
+  release: `${pkg.name}@${pkg.version}+${Updates.runtimeVersion}`,
+});
+
+// Identify users (anonymized)
+Sentry.Native.setUser({id: hashedUid});
+
+// Add context
+Sentry.Native.setContext('subscription', {plan: 'pro', renewsAt});
+
+// Breadcrumbs
+Sentry.Native.addBreadcrumb({category: 'nav', message: 'Cart', level: 'info'});
+
+// Manual capture
+try { await pay(); }
+catch (e) { Sentry.Native.captureException(e); }
+```
+
+What you get:
+
+- Symbolicated stack traces (with source map upload).
+- User journey breadcrumbs.
+- Session replays (with `@sentry/replay`).
+- Release health (crash-free sessions, crash-free users).
+- Performance traces (transactions, spans).
+- Issue grouping by similar stack.
+
+### Source maps
+
+```bash
+# Uploaded automatically by sentry-expo build hooks, or manually:
+npx sentry-expo-upload-sourcemaps dist
+```
+
+Without source maps, errors are minified gibberish. With them, you click straight to the source line.
+
+---
+
+## Crashlytics vs Sentry
+
+<ComparisonCard
+  left={{
+    label: 'Crashlytics',
+    title: 'Free, Firebase-integrated',
+    variant: 'neutral',
+    points: [
+      'Free unlimited crashes',
+      'Auto-integrates with Firebase Auth/Analytics',
+      'Native crash collection out of the box',
+      'Slack/Email alerts',
+      'Less rich querying than Sentry',
+    ],
+  }}
+  right={{
+    label: 'Sentry',
+    title: 'Full APM',
+    variant: 'new',
+    points: [
+      'Errors + performance + replay',
+      'Better trace context and breadcrumbs',
+      'Issue search/filter is much stronger',
+      'Paid above generous free tier',
+      'Great for teams already using Sentry on web',
+    ],
+  }}
+/>
+
+For most teams: **Sentry** if you can budget for it; **Crashlytics** if you want zero-cost. Many teams run both — Crashlytics catches native, Sentry catches JS+performance.
+
+---
+
+## Real User Monitoring (RUM)
+
+RUM measures performance from real devices, not labs. Key metrics:
+
+<FeatureGrid
+  columns={2}
+  features={[
+    { icon: '🚀', title: 'App start time', description: 'Cold start (first launch after kill) and warm start (resume from background). Target <2s cold, <500ms warm.' },
+    { icon: '📱', title: 'Screen render time', description: 'Time from navigation to interactive. Per-screen p95.' },
+    { icon: '🌐', title: 'API request duration', description: 'p50/p95/p99 per endpoint, sliced by region and connection type.' },
+    { icon: '💥', title: 'Crash-free %', description: 'Crash-free sessions and crash-free users. Target ≥99.5%.' },
+    { icon: '🐌', title: 'ANR rate (Android)', description: 'Application Not Responding events. Should be near zero.' },
+    { icon: '🪫', title: 'JS frame rate', description: 'Median JS FPS during interactions; drops indicate hot-path work.' },
+  ]}
+/>
+
+Tools: **Firebase Performance** (free, basic), **Datadog Mobile RUM** (rich, paid), **New Relic Mobile**, **Sentry Performance**.
+
+```ts
+import perf from '@react-native-firebase/perf';
+
+const trace = await perf().startTrace('product_load');
+const data = await api.getProduct(id);
+trace.putAttribute('cached', String(fromCache));
+trace.putMetric('image_count', data.images.length);
+await trace.stop();
+```
+
+Custom traces measure flows that matter to your product, not just generic screen times.
+
+---
+
+## Structured logging
+
+```ts title="src/lib/log.ts"
+import * as Sentry from 'sentry-expo';
+
+type Level = 'debug' | 'info' | 'warn' | 'error';
+
+function log(level: Level, key: string, data?: Record<string, unknown>) {
+  if (__DEV__) console.log(`[${level}] ${key}`, data);
+  Sentry.Native.addBreadcrumb({category: key.split('.')[0], message: key, level, data});
+  if (level === 'error') Sentry.Native.captureMessage(key, {level, extra: data});
+}
+
+export const log = {
+  debug: (k: string, d?: any) => log('debug', k, d),
+  info: (k: string, d?: any) => log('info', k, d),
+  warn: (k: string, d?: any) => log('warn', k, d),
+  error: (k: string, d?: any) => log('error', k, d),
+};
+```
+
+```ts
+log.info('checkout.started', {items: cart.length, total: subtotal});
+log.error('payment.failed', {provider: 'stripe', code: e.code});
+```
+
+A consistent **`module.action`** key naming convention plus structured data turns ops dashboards from "what happened?" to "exactly what happened, when, to whom".
+
+---
+
+## Alerting — what to wake up for
+
+Configure alerts (Sentry, Datadog, PagerDuty) for:
+
+<FeatureGrid
+  columns={2}
+  features={[
+    { icon: '🚨', title: 'Crash-free % drops', description: 'Below 99.5% sustained for 1 hour. P0 — page on-call.' },
+    { icon: '🚨', title: 'New high-frequency error', description: 'New issue > 100 events in 1h. Investigate.' },
+    { icon: '🚨', title: 'API error rate spike', description: 'Specific endpoint > 5% errors. Backend or app code regression.' },
+    { icon: '⚠️', title: 'p95 latency spike', description: 'Critical flow doubled. Performance regression.' },
+    { icon: '⚠️', title: 'Anomalous low traffic', description: 'Login attempts dropped 50% — could mean a sign-in bug blocking everyone.' },
+  ]}
+/>
+
+**Don't alert on everything** — alert fatigue kills response time. Tier as P0 (page), P1 (Slack channel), P2 (dashboard only).
+
+---
+
+## On-call rotation
+
+For any app with paying customers, set up a rotation:
+
+- **PagerDuty / Opsgenie** for paging.
+- **Runbooks** for common failures (auth provider down, image CDN slow, payment processor outage).
+- **Post-mortems** within 5 days of any P0 — blameless, focused on systems not people.
+- **Defined SLOs** — e.g., "99.5% crash-free sessions over rolling 28 days".
+
+Even a one-person team benefits from a runbook: when you wake up at 3am, you don't want to think.
+
+---
+
+## Feature flags and kill switches
+
+Two distinct things often conflated:
+
+**Feature flag** — show feature X to a defined audience (5% rollout, beta users, plan=pro).
+
+**Kill switch** — disable feature X immediately when something is broken.
+
+Every new feature should ship behind both. The kill switch is your "undo" for a bad release without an OTA update or store re-submission.
+
+```ts
+import {useFeatureFlag} from '@/lib/flags';
+
+function Checkout() {
+  const newFlow = useFeatureFlag('checkout-v2');
+  return newFlow ? <CheckoutV2 /> : <CheckoutV1 />;
+}
+```
+
+### Tools
+
+<LibraryGrid columns={3} libraries={[
+  {name: 'LaunchDarkly', tagline: 'Industry standard', description: 'Targeting rules, audiences, experimentation, audit logs. Paid.', url: 'https://launchdarkly.com', recommended: true},
+  {name: 'Statsig', tagline: 'Generous free tier', description: 'Flags + experimentation + analytics. Strong free tier for startups.', url: 'https://statsig.com', recommended: true},
+  {name: 'PostHog', tagline: 'Open source', description: 'Self-hostable analytics + flags + session replay.', url: 'https://posthog.com'},
+  {name: 'Firebase Remote Config', tagline: 'Free, basic', description: 'Already in your stack if using Firebase. Audience targeting via Analytics.', url: 'https://firebase.google.com/products/remote-config'},
+  {name: 'Unleash', tagline: 'Open source', description: 'Self-hosted feature flag platform with strong RBAC.', url: 'https://www.getunleash.io'},
+  {name: 'GrowthBook', tagline: 'OSS + experimentation', description: 'Flags + A/B testing with stats engine.', url: 'https://www.growthbook.io'},
+]} />
+
+---
+
+## OTA updates and rollback
+
+EAS Update or CodePush ship JS-only changes without store re-submission:
+
+```bash
+eas update --branch production --message "Fix checkout v2 crash"
+```
+
+For native code or assets that aren't OTA-updateable, you can't push a fix without store review. Hence: **keep critical logic OTA-updateable**, and **gate it behind kill switches**.
+
+### Channels and rollout
+
+```bash
+# Stage to a small audience first
+eas update --branch staging --message "Test"
+
+# 10% rollout
+eas update --branch production --rollout-percentage 10
+
+# Promote to 100% if metrics are clean
+eas update --branch production --rollout-percentage 100
+
+# Rollback to previous bundle
+eas update:republish --group <previous-group-id>
+```
+
+---
+
+## Incident workflow
+
+1. **Detect** — alert fires.
+2. **Acknowledge** — page received; on-call notes "investigating".
+3. **Diagnose** — check Sentry, RUM, recent deploys.
+4. **Mitigate** — flip kill switch, OTA rollback, or toggle Remote Config.
+5. **Communicate** — status page update; user-facing if widespread.
+6. **Resolve** — root cause identified and patched.
+7. **Post-mortem** — within 5 days; capture timeline, root cause, action items.
+
+Steps 1–4 should happen within 30 minutes for P0. Steps 6–7 happen async.
+
+---
+
+## Privacy and compliance
+
+- **Don't log PII** — hash user IDs; never log emails/phones/full names in error messages.
+- **GDPR / CCPA opt-outs** — provide a setting to disable analytics & crash reporting.
+- **Data residency** — Sentry/Datadog have EU regions; configure if your users are EU.
+- **Apple Privacy Manifests** (iOS 17+) — declare what SDKs collect; required for App Store.
+
+```ts
+const userOptedIn = await getAnalyticsConsent();
+if (userOptedIn) {
+  await analytics().setAnalyticsCollectionEnabled(true);
+  Sentry.Native.init({...});
+}
+```
+
+---
+
+## Cost discipline
+
+<FeatureGrid
+  columns={2}
+  features={[
+    { icon: '💰', title: 'Sample performance traces', description: 'tracesSampleRate: 0.1 — 10% of transactions is plenty for trends.' },
+    { icon: '💰', title: 'Filter known noise', description: 'Network errors offline, AbortError on cleanup — beforeSend filter.' },
+    { icon: '💰', title: 'Limit breadcrumbs', description: 'Default 100 is usually right; don\'t bump to 1000.' },
+    { icon: '💰', title: 'Watch flag eval volume', description: 'LaunchDarkly bills per evaluation; cache flags client-side per session.' },
+    { icon: '💰', title: 'Disable replay on free tier', description: 'Sentry replay is rich but expensive; sample at 1-5% in production.' },
+  ]}
+/>
+
+---
+
+## Key takeaways
+
+<Callout kind="info" title="What to remember">
+- **Sentry** for errors+perf+replay; **Crashlytics** for free Firebase-native crashes.
+- **Source maps must be uploaded** for symbolicated stack traces.
+- **RUM metrics**: cold start, screen render, API p95, crash-free %, ANR.
+- **Structured logs** with `module.action` keys feed both dev console and Sentry breadcrumbs.
+- **Tiered alerting** (P0 page, P1 Slack, P2 dashboard) avoids fatigue.
+- **Feature flags + kill switches** on every new feature; ship dark.
+- **OTA + staged rollout + republish** is the rollback plan.
+- **Incident workflow** detects→mitigates within 30 min for P0; post-mortem within 5 days.
+- **Privacy**: hash PII, honor opt-outs, declare in manifests.
+</Callout>
+
+## Next steps
+
+→ Continue to [New Architecture](/docs/advanced-topics/new-architecture) for the platform changes that affect performance and modules.

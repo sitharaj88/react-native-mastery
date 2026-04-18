@@ -1,0 +1,332 @@
+---
+sidebar_position: 1
+title: Component Patterns
+description: Deep dive into composable React component patterns - compound components, render props, headless UI, polymorphic components, controlled vs uncontrolled
+---
+
+import {Callout, FeatureGrid, ComparisonCard} from '@site/src/components/Doc';
+
+# Component Patterns
+
+## Why patterns matter more than components
+
+Anyone can write a `<Modal>`. The challenge is writing a Modal that:
+
+- Composes well with the rest of the app.
+- Supports varied content without prop bloat.
+- Handles focus, accessibility, animations cleanly.
+- Doesn't require every consumer to know its internals.
+
+Component patterns are the **vocabulary** for solving these tradeoffs without reinventing them per component.
+
+<Callout kind="tip" title="The patterns to know cold">
+**Compound components**, **render props**, **headless UI**, **controlled vs uncontrolled**, **slot/asChild**, **polymorphic `as` prop**, **container/presentation split via hooks**. Master these seven and you can build any UI library.
+</Callout>
+
+---
+
+## Compound components
+
+A parent component coordinates state via context; children pull what they need:
+
+```tsx
+const TabsContext = createContext<{value: string; onChange: (v: string) => void} | null>(null);
+
+function Tabs({defaultValue, children, onValueChange}: Props) {
+  const [value, setValue] = useState(defaultValue);
+  const onChange = (v: string) => { setValue(v); onValueChange?.(v); };
+  return <TabsContext.Provider value={{value, onChange}}>{children}</TabsContext.Provider>;
+}
+
+function Trigger({value, children}: {value: string; children: React.ReactNode}) {
+  const ctx = useContext(TabsContext)!;
+  return (
+    <Pressable onPress={() => ctx.onChange(value)}>
+      <Text style={{fontWeight: ctx.value === value ? '700' : '400'}}>{children}</Text>
+    </Pressable>
+  );
+}
+
+function Content({value, children}: {value: string; children: React.ReactNode}) {
+  const ctx = useContext(TabsContext)!;
+  if (ctx.value !== value) return null;
+  return <>{children}</>;
+}
+
+Tabs.List = function({children}: {children: React.ReactNode}) {
+  return <View style={{flexDirection: 'row', gap: 16}}>{children}</View>;
+};
+Tabs.Trigger = Trigger;
+Tabs.Content = Content;
+
+// Usage — composable, readable
+<Tabs defaultValue="home">
+  <Tabs.List>
+    <Tabs.Trigger value="home">Home</Tabs.Trigger>
+    <Tabs.Trigger value="profile">Profile</Tabs.Trigger>
+  </Tabs.List>
+  <Tabs.Content value="home"><HomeView /></Tabs.Content>
+  <Tabs.Content value="profile"><ProfileView /></Tabs.Content>
+</Tabs>
+```
+
+Why it scales:
+
+- No prop drilling — context handles state.
+- Layout flexibility — consumer decides where Triggers and Content go.
+- Extensible — add `<Tabs.Indicator>` later without breaking callers.
+- Reads like markup — designers can review it.
+
+Used by: Radix UI, Tamagui, Headless UI, every modern component library.
+
+---
+
+## Render props
+
+```tsx
+function MouseTracker({render}: {render: (pos: {x: number; y: number}) => React.ReactNode}) {
+  const [pos, setPos] = useState({x: 0, y: 0});
+  return <View onTouchMove={e => setPos({x: e.nativeEvent.locationX, y: e.nativeEvent.locationY})}>
+    {render(pos)}
+  </View>;
+}
+
+<MouseTracker render={({x, y}) => <Text>{x}, {y}</Text>} />
+```
+
+Hooks have replaced render props for most cases (`useMouse()` is cleaner). But render props remain useful when:
+
+- The component owns a **subscription or lifecycle** (Animated.View entrance/exit).
+- You need to **access internal state at exactly that point in the tree**.
+- You want a **one-off** without exporting a hook.
+
+Modern libraries like FlashList and ReorderableList still use `renderItem` — the canonical render-prop pattern.
+
+---
+
+## Headless components
+
+The component owns **behavior, accessibility, state**; consumers own **markup and styling**:
+
+```tsx
+import {useToggle} from '@/headless/useToggle';
+
+function MyToggle() {
+  const {isOn, toggle, getProps} = useToggle();
+  return (
+    <Pressable {...getProps()} style={{backgroundColor: isOn ? 'green' : 'gray'}}>
+      <Text>{isOn ? 'On' : 'Off'}</Text>
+    </Pressable>
+  );
+}
+```
+
+The `getProps()` returns accessibility roles, states, and handlers. The consumer styles however they want.
+
+Libraries built on this: **Radix UI Native (community)**, **react-aria**, **Headless UI**. The pattern is dominant in 2026 because it lets every team have its own design system without forking the behavior layer.
+
+---
+
+## Controlled vs uncontrolled
+
+```tsx
+// Uncontrolled — state lives inside
+<TextInput defaultValue="hello" />
+
+// Controlled — state lives outside
+const [text, setText] = useState('hello');
+<TextInput value={text} onChangeText={setText} />
+```
+
+Most components should support **both modes**:
+
+```tsx
+function Switch({value, defaultValue, onValueChange}: Props) {
+  const [internal, setInternal] = useState(defaultValue ?? false);
+  const isControlled = value !== undefined;
+  const current = isControlled ? value : internal;
+  const set = (next: boolean) => {
+    if (!isControlled) setInternal(next);
+    onValueChange?.(next);
+  };
+  return <Pressable onPress={() => set(!current)}>...</Pressable>;
+}
+```
+
+Now consumers can opt in to control when they need it (validation, sync to URL) without paying the boilerplate cost when they don't.
+
+---
+
+## The slot / asChild pattern
+
+Lets the consumer fully customize the rendered element while keeping the behavior:
+
+```tsx
+import {Slot} from '@radix-ui/react-slot';   // also community ports for RN
+
+function Button({asChild, children, ...props}: Props) {
+  const Component = asChild ? Slot : Pressable;
+  return <Component accessibilityRole="button" {...props}>{children}</Component>;
+}
+
+// Usage — render as a Pressable (default)
+<Button onPress={x}><Text>Click</Text></Button>
+
+// Or render as something else with the button's a11y + handlers
+<Button asChild>
+  <Animated.View entering={FadeIn}>
+    <Text>Click</Text>
+  </Animated.View>
+</Button>
+```
+
+Powerful for design systems — wrap arbitrary children with semantics without forcing a wrapper view.
+
+---
+
+## Polymorphic `as` prop
+
+```tsx
+type Props<T extends React.ComponentType> = {
+  as?: T;
+  children: React.ReactNode;
+} & React.ComponentProps<T>;
+
+function Box<T extends React.ComponentType = typeof View>({as, ...rest}: Props<T>) {
+  const Comp = as ?? View;
+  return <Comp {...rest} />;
+}
+
+<Box as={Pressable} onPress={x}>Tap me</Box>
+<Box as={Animated.View} entering={FadeIn}>Animate me</Box>
+```
+
+Let consumers pick the underlying component while keeping styling/behavior reusable. Care: TypeScript inference for `as` props is tricky; use a well-typed primitive (`@radix-ui/react-polymorphic`-style) for non-trivial cases.
+
+---
+
+## Container / presentation — modernized
+
+The old "smart vs dumb" component split is now **hooks (smart) + components (dumb)**:
+
+```tsx
+function ProductScreen({id}: Props) {
+  const vm = useProductScreen(id);    // hook owns data + actions
+  return <ProductView {...vm} />;     // component is pure presentation
+}
+
+function useProductScreen(id: string) {
+  const {data, isLoading} = useQuery(...);
+  const addToCart = useCallback(() => {...}, [id]);
+  return {product: data, loading: isLoading, addToCart};
+}
+
+function ProductView({product, loading, addToCart}: ViewProps) {
+  if (loading) return <Skeleton />;
+  return <View>...</View>;
+}
+```
+
+Benefits:
+
+- Test the hook with mocked query client; test the view with mock props.
+- Swap data source (REST → GraphQL) without touching the view.
+- Storybook the view without setting up a real backend.
+
+---
+
+## Provider stacks for cross-cutting concerns
+
+```tsx
+function AppProviders({children}: {children: React.ReactNode}) {
+  return (
+    <QueryClientProvider client={qc}>
+      <I18nProvider>
+        <ThemeProvider>
+          <AuthProvider>
+            <NavigationProvider>
+              {children}
+            </NavigationProvider>
+          </AuthProvider>
+        </ThemeProvider>
+      </I18nProvider>
+    </QueryClientProvider>
+  );
+}
+```
+
+One file. One mental model. New providers added in one place. Order matters: **outer providers must not depend on inner ones**.
+
+---
+
+## Compound + headless = ultimate flexibility
+
+The most powerful library design combines both:
+
+```tsx
+<Dialog>
+  <Dialog.Trigger asChild>
+    <Button>Open</Button>
+  </Dialog.Trigger>
+  <Dialog.Portal>
+    <Dialog.Overlay />
+    <Dialog.Content>
+      <Dialog.Title>Confirm</Dialog.Title>
+      <Dialog.Description>Are you sure?</Dialog.Description>
+      <Dialog.Close asChild><Button>Cancel</Button></Dialog.Close>
+    </Dialog.Content>
+  </Dialog.Portal>
+</Dialog>
+```
+
+Dialog provides: focus trap, escape-to-close, scroll lock, accessibility roles, animations. The consumer provides: every visual.
+
+This is the API that won the React component-library wars. Adopt it.
+
+---
+
+## When to break out of a pattern
+
+Patterns are tools, not laws. A 50-line one-off form doesn't need compound components. A button that's used twice doesn't need polymorphism. **Reach for a pattern when**:
+
+- The component will have 5+ consumers.
+- Multiple variants need to share behavior.
+- A library you're building must work with unknown consumers.
+
+Otherwise, keep it simple. Premature abstraction is more expensive than late refactoring.
+
+---
+
+## Anti-patterns
+
+<FeatureGrid
+  columns={2}
+  features={[
+    { icon: '🚩', title: 'Mega-prop components', description: 'Modal with 25 boolean props (showHeader, hasFooter, isCentered, ...). Compound it instead.' },
+    { icon: '🚩', title: 'Children-only when you need data', description: 'children={<Foo />} loses access to the parent\'s state. Use render props or context.' },
+    { icon: '🚩', title: 'Inline render-prop allocations', description: '<List render={x => <Item x={x} />} /> allocates per render. Memoize the renderer.' },
+    { icon: '🚩', title: 'Forgetting controlled-mode escape hatch', description: 'No way for consumers to force a value. Always support controlled mode.' },
+    { icon: '🚩', title: 'Context for fast-changing data', description: 'A context that changes per keystroke re-renders all consumers. Use Zustand or selector libs.' },
+    { icon: '🚩', title: 'PolyMorphism without typing', description: '`as: any` defeats the purpose. Type it or skip it.' },
+  ]}
+/>
+
+---
+
+## Key takeaways
+
+<Callout kind="info" title="What to remember">
+- **Compound components** for layout flexibility and clean APIs.
+- **Render props** still useful for subscriptions and one-off list renderers.
+- **Headless components** separate behavior from styling — the dominant 2026 pattern.
+- **Controlled + uncontrolled** in every input-like component.
+- **Slot / asChild** for composing semantics without wrapper views.
+- **Polymorphic `as` prop** for primitive flexibility (with care on typing).
+- **Hooks own logic; components own pixels** — the modern container/presentation.
+- **Provider stack** in one place; outer must not depend on inner.
+- **Reach for patterns when complexity demands**, not preemptively.
+</Callout>
+
+## Next steps
+
+→ Continue to [Design Patterns](/docs/patterns/design-patterns) for the GoF-style patterns adapted to TS/RN.

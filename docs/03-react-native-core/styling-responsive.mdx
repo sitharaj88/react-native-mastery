@@ -1,0 +1,346 @@
+---
+sidebar_position: 4
+title: Styling & Responsive Design
+description: Deep dive into StyleSheet, flexbox, themes, design tokens, dark mode, responsive layouts, and modern styling libraries
+---
+
+import {Callout, FeatureGrid, ComparisonCard, LibraryGrid} from '@site/src/components/Doc';
+
+# Styling & Responsive Design
+
+<div className="module-info">
+  <div className="module-info-item">
+    <div className="label">Module</div>
+    <div className="value">3 of 13</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Duration</div>
+    <div className="value">3 Days</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Difficulty</div>
+    <div className="value">Intermediate</div>
+  </div>
+</div>
+
+## Why styling looks "almost like CSS but not quite"
+
+React Native ships its own styling system. It looks like CSS, uses the same property names (mostly), but it's not CSS. There are no cascades, no media queries, no `:hover`, no global styles. Each component owns its visual contract.
+
+That constraint is a feature: styles are **predictable, fast, and platform-portable**. You always know where a style comes from.
+
+<Callout kind="tip" title="The mental shift">
+Stop thinking "CSS rules apply to elements". Start thinking "**styles are objects passed to components**". Composition replaces cascading.
+</Callout>
+
+---
+
+## StyleSheet.create — the canonical API
+
+```tsx
+import {StyleSheet, Text, View} from 'react-native';
+
+function Card({title, body}: Props) {
+  return (
+    <View style={styles.card}>
+      <Text style={styles.title}>{title}</Text>
+      <Text style={styles.body}>{body}</Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  card: {
+    padding: 16,
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    shadowColor: '#000',
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    elevation: 3,                 // Android shadow
+  },
+  title: {fontSize: 18, fontWeight: '600', marginBottom: 8},
+  body: {fontSize: 14, color: '#666', lineHeight: 20},
+});
+```
+
+Why use `StyleSheet.create` over plain objects?
+
+1. **Validation** — invalid keys warn in dev.
+2. **Identity** — referential equality enables React.memo / shouldComponentUpdate optimizations.
+3. **Performance** — historically the bridge sent style IDs instead of full objects (less relevant in New Architecture but still cleanest).
+
+**Rule**: define styles outside the component. Inline styles `style={{color: 'red'}}` are fine for one-offs but allocate a new object per render.
+
+---
+
+## Composing styles — the array trick
+
+```tsx
+<View style={[styles.base, isActive && styles.active, props.style]}>
+```
+
+The array form is the React Native idiom:
+
+- Falsy entries are skipped.
+- Later entries override earlier ones.
+- Allows callers to pass `style` to override.
+
+```tsx
+<View style={[styles.button, {opacity: disabled ? 0.5 : 1}]}>
+```
+
+---
+
+## Flexbox — the layout engine
+
+React Native uses **Yoga**, a flexbox implementation that's almost identical to web flexbox. Three differences to remember:
+
+1. **`flexDirection: 'column'` is the default** (not `row` like web).
+2. **`flex: 1`** means "fill remaining space" — common pattern for full-screen views.
+3. **No `gap` until recently** — supported since RN 0.71. Use it; it's much cleaner than margin chains.
+
+```tsx
+const styles = StyleSheet.create({
+  screen: {
+    flex: 1,                          // fill the parent
+    flexDirection: 'column',          // default; explicit for clarity
+    justifyContent: 'space-between',  // main axis
+    alignItems: 'stretch',            // cross axis
+    padding: 16,
+    gap: 12,                          // spacing between children
+  },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+});
+```
+
+### The 3-line layout you'll write 1000 times
+
+```tsx
+const center = {flex: 1, justifyContent: 'center', alignItems: 'center'} as const;
+```
+
+Centered content in any container.
+
+---
+
+## The unit system
+
+- **All numbers are density-independent pixels (dp)**. `width: 16` is the same physical size on iPhone SE and iPhone 17 Pro Max.
+- **Percentages** work for `width`, `height`, `top/left/right/bottom`, `margin`, `padding`.
+- **No `vh`/`vw`/`em`/`rem`**. Use `Dimensions.get('window')` or `useWindowDimensions()` for viewport-relative sizing.
+
+```tsx
+import {useWindowDimensions} from 'react-native';
+
+function Hero() {
+  const {width, height} = useWindowDimensions();
+  return <Image source={...} style={{width, height: height * 0.4}} />;
+}
+```
+
+`useWindowDimensions` re-renders on rotation; `Dimensions.get` is a one-shot snapshot.
+
+---
+
+## Safe areas — the notch problem
+
+Modern phones have notches, dynamic islands, gesture bars. Content under them is invisible. **Always wrap screens in `SafeAreaView`** (or use `useSafeAreaInsets`):
+
+```tsx
+import {SafeAreaView, useSafeAreaInsets} from 'react-native-safe-area-context';
+
+function Screen() {
+  const insets = useSafeAreaInsets();
+  return (
+    <View style={{flex: 1, paddingTop: insets.top, paddingBottom: insets.bottom}}>
+      {/* ... */}
+    </View>
+  );
+}
+```
+
+For Android 15+, **edge-to-edge is mandatory**. The system status bar and navigation bar are translucent; you must handle insets explicitly.
+
+---
+
+## Platform-specific styles
+
+```tsx
+import {Platform, StyleSheet} from 'react-native';
+
+const styles = StyleSheet.create({
+  text: {
+    fontFamily: Platform.select({ios: 'Helvetica Neue', android: 'sans-serif'}),
+    fontSize: Platform.OS === 'ios' ? 16 : 15,
+  },
+  shadow: {
+    ...Platform.select({
+      ios: {
+        shadowColor: '#000',
+        shadowOpacity: 0.1,
+        shadowRadius: 4,
+        shadowOffset: {width: 0, height: 2},
+      },
+      android: {elevation: 4},
+    }),
+  },
+});
+```
+
+For larger differences, **platform-suffixed files**: `Button.ios.tsx`, `Button.android.tsx`. Imports auto-resolve.
+
+---
+
+## Design tokens — the foundation of consistency
+
+Hardcoded `#4F46E5` and `padding: 16` everywhere = unmaintainable. Tokens are the single source of truth:
+
+```ts title="theme/tokens.ts"
+export const colors = {
+  brand: {primary: '#4F46E5', secondary: '#06B6D4'},
+  text: {primary: '#0F172A', secondary: '#475569', inverse: '#fff'},
+  surface: {bg: '#fff', card: '#F8FAFC', border: '#E2E8F0'},
+  feedback: {success: '#16A34A', warning: '#F59E0B', danger: '#DC2626'},
+} as const;
+
+export const spacing = {xs: 4, sm: 8, md: 16, lg: 24, xl: 32, '2xl': 48} as const;
+export const radius = {sm: 4, md: 8, lg: 12, xl: 16, full: 9999} as const;
+export const fontSize = {xs: 12, sm: 14, md: 16, lg: 18, xl: 24, '2xl': 32} as const;
+```
+
+Now styles read like prose:
+
+```tsx
+{padding: spacing.md, backgroundColor: colors.surface.card, borderRadius: radius.lg}
+```
+
+---
+
+## Dark mode and theming
+
+```tsx title="theme/index.ts"
+import {useColorScheme} from 'react-native';
+
+const lightTheme = {
+  bg: '#fff',
+  text: '#0F172A',
+  border: '#E2E8F0',
+};
+
+const darkTheme = {
+  bg: '#0F172A',
+  text: '#F8FAFC',
+  border: '#1E293B',
+};
+
+export function useTheme() {
+  const scheme = useColorScheme();
+  return scheme === 'dark' ? darkTheme : lightTheme;
+}
+```
+
+```tsx
+function Card() {
+  const t = useTheme();
+  return <View style={{backgroundColor: t.bg, borderColor: t.border}}><Text style={{color: t.text}}>Hi</Text></View>;
+}
+```
+
+For richer theming (multiple brand themes, runtime overrides), wrap in a Context provider. For really rich theming with variants and prop-driven styles, use **Restyle** or **Tamagui**.
+
+---
+
+## Responsive design
+
+```tsx
+import {useWindowDimensions} from 'react-native';
+
+function Grid({items}: Props) {
+  const {width} = useWindowDimensions();
+  const cols = width < 480 ? 1 : width < 768 ? 2 : 3;
+  return (
+    <View style={{flexDirection: 'row', flexWrap: 'wrap'}}>
+      {items.map(i => (
+        <View key={i.id} style={{width: `${100 / cols}%`, padding: spacing.sm}}>
+          <Card item={i} />
+        </View>
+      ))}
+    </View>
+  );
+}
+```
+
+For tablets, fold-out devices, and landscape orientation, **always test on multiple form factors** — iPad, foldable, landscape phone.
+
+---
+
+## Modern styling libraries
+
+<LibraryGrid columns={3} libraries={[
+  {name: 'Tamagui', tagline: 'Compiler-optimized', description: 'Cross-platform with variants, themes, hover, media queries. Compiles dynamic styles to atomic CSS.', url: 'https://tamagui.dev', recommended: true},
+  {name: 'NativeWind', tagline: 'Tailwind for RN', description: 'Tailwind class names compiled to RN StyleSheet at build time. Familiar DX for web devs.', url: 'https://www.nativewind.dev', recommended: true},
+  {name: 'Restyle (Shopify)', tagline: 'Type-safe theme', description: 'Strong TypeScript theme contract; props map to tokens. Smaller scope than Tamagui.', url: 'https://github.com/Shopify/restyle'},
+  {name: 'Unistyles', tagline: 'Modern StyleSheet', description: 'Drop-in StyleSheet replacement with breakpoints, themes, and runtime variants.', url: 'https://www.unistyl.es'},
+  {name: 'Stitches (RN port)', tagline: 'CSS-in-JS variants', description: 'Variant-driven styling with TypeScript. Smaller community on RN.', url: 'https://stitches.dev'},
+  {name: 'Gluestack UI', tagline: 'Universal components', description: 'Pre-built styled component library with NativeWind under the hood.', url: 'https://gluestack.io'},
+]} />
+
+For new projects, **NativeWind for familiarity** or **Tamagui for ambitious cross-platform design systems**.
+
+---
+
+## Common pitfalls
+
+<FeatureGrid
+  columns={2}
+  features={[
+    { icon: '🐛', title: 'Inline styles in lists', description: 'Re-allocates per render. Each FlatList row creates new style objects. Use StyleSheet.create.' },
+    { icon: '🐛', title: 'Forgetting elevation on Android', description: 'iOS shadows alone don\'t render shadow on Android. Add `elevation`.' },
+    { icon: '🐛', title: 'Missing safe areas', description: 'Content disappears behind notches and home indicators. Wrap every screen.' },
+    { icon: '🐛', title: 'Hardcoded colors instead of theme', description: 'Dark mode and rebrands become full-codebase find-and-replace.' },
+    { icon: '🐛', title: 'flex: 1 missing on root', description: 'Screen stays at content height. The ancestor of every screen needs flex: 1.' },
+    { icon: '🐛', title: 'overflow: hidden on Android', description: 'Doesn\'t clip child shadows. Border-radius children can overflow on Android.' },
+  ]}
+/>
+
+---
+
+## Animations and transitions
+
+CSS-style transitions don't exist. Animation is its own subsystem (covered in [Animations](/docs/animations-gestures/animations)). For very simple state-driven changes, **`LayoutAnimation`** is one line:
+
+```tsx
+import {LayoutAnimation} from 'react-native';
+
+function toggle() {
+  LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+  setExpanded(e => !e);
+}
+```
+
+Animates layout changes on the next render. Quick and adequate for accordions, toggles. For anything more, use Reanimated.
+
+---
+
+## Key takeaways
+
+<Callout kind="info" title="What to remember">
+- **`StyleSheet.create`** for performance and validation; arrays for composition.
+- **Default flexDirection is column**; `flex: 1` fills remaining space.
+- **Density-independent pixels everywhere**; no rem/em/vh/vw.
+- **`useSafeAreaInsets`** is mandatory; edge-to-edge required on Android 15+.
+- **Design tokens** for color, spacing, radius, font size.
+- **`useColorScheme` + theme object** for dark mode; Context for richer theming.
+- **`useWindowDimensions`** for responsive logic; test on tablets and landscape.
+- **NativeWind or Tamagui** for ambitious styling needs; pure StyleSheet for simple apps.
+- **LayoutAnimation** for trivial transitions; Reanimated for everything else.
+</Callout>
+
+## Next steps
+
+→ Continue to [Forms & Validation](/docs/react-native-core/forms-validation) for input handling and validation patterns.

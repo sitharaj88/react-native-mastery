@@ -1,0 +1,384 @@
+---
+sidebar_position: 5
+title: Forms & Validation
+description: Deep dive into React Native forms - controlled inputs, react-hook-form, Zod schemas, accessibility, and the keyboard
+---
+
+import {Callout, FeatureGrid, ComparisonCard, LibraryGrid} from '@site/src/components/Doc';
+
+# Forms & Validation
+
+<div className="module-info">
+  <div className="module-info-item">
+    <div className="label">Module</div>
+    <div className="value">3 of 13</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Duration</div>
+    <div className="value">3 Days</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Difficulty</div>
+    <div className="value">Intermediate</div>
+  </div>
+</div>
+
+## The hidden complexity of mobile forms
+
+A login form looks simple. But ship one and you'll juggle: keyboard appearing/dismissing, autofill, biometrics, autocapitalize, autocomplete, secure entry, validation, error messages, focus management, accessibility labels, and platform differences in keyboard types.
+
+Forms are the part of mobile apps that feels easy and is hard. Get the patterns right once.
+
+<Callout kind="tip" title="The forms decision">
+For anything beyond 3 fields, use **react-hook-form + Zod**. Hand-rolling controlled inputs scales poorly past a handful of fields. The library duo handles state, validation, errors, and re-renders for you.
+</Callout>
+
+---
+
+## Controlled inputs — the foundation
+
+```tsx
+const [email, setEmail] = useState('');
+
+<TextInput
+  value={email}
+  onChangeText={setEmail}
+  keyboardType="email-address"
+  autoCapitalize="none"
+  autoComplete="email"
+  textContentType="emailAddress"
+  placeholder="you@example.com"
+/>
+```
+
+Every TextInput has these critical props you should set explicitly:
+
+- **`keyboardType`** — `default`, `email-address`, `numeric`, `phone-pad`, `decimal-pad`, `url`. Picks the right keyboard.
+- **`autoCapitalize`** — `none` for emails/usernames, `words` for names, `sentences` for body text.
+- **`autoComplete`** — hints to the OS (`email`, `password`, `name`, `tel`, `street-address`).
+- **`textContentType`** (iOS) — enables strong autofill (`username`, `password`, `oneTimeCode` for OTPs).
+- **`secureTextEntry`** — for passwords. Combine with eye-toggle.
+- **`returnKeyType`** — `next`, `done`, `go`, `search`. Customizes the keyboard return button.
+
+Setting these correctly unlocks autofill, password managers, and biometric login flows that would otherwise silently fail.
+
+---
+
+## OTP autofill — the magic detail
+
+```tsx
+<TextInput
+  keyboardType="number-pad"
+  textContentType="oneTimeCode"      // iOS: pulls SMS code
+  autoComplete="sms-otp"             // Android: SMS Retriever API
+  maxLength={6}
+/>
+```
+
+iOS reads the code from the SMS notification banner; Android via the SMS Retriever API. Without these props, users hand-type. With them, the OS fills it.
+
+---
+
+## Keyboard handling — the universal pain
+
+The keyboard covers the input the user is typing in. Solutions:
+
+```tsx
+import {KeyboardAvoidingView, Platform, ScrollView} from 'react-native';
+
+<KeyboardAvoidingView
+  behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+  style={{flex: 1}}>
+  <ScrollView keyboardShouldPersistTaps="handled">
+    {/* form fields */}
+  </ScrollView>
+</KeyboardAvoidingView>
+```
+
+`keyboardShouldPersistTaps="handled"` lets the user tap a button without dismissing the keyboard first.
+
+For complex layouts, **`react-native-keyboard-controller`** is the modern best-in-class:
+
+```bash
+npm install react-native-keyboard-controller
+```
+
+```tsx
+import {KeyboardAwareScrollView} from 'react-native-keyboard-controller';
+
+<KeyboardAwareScrollView bottomOffset={62}>
+  {fields}
+</KeyboardAwareScrollView>
+```
+
+Smooth, configurable, integrates with Reanimated, handles edge cases the built-in misses.
+
+---
+
+## react-hook-form + Zod — the standard
+
+```bash
+npm install react-hook-form zod @hookform/resolvers
+```
+
+```tsx
+import {useForm, Controller} from 'react-hook-form';
+import {zodResolver} from '@hookform/resolvers/zod';
+import {z} from 'zod';
+
+const schema = z.object({
+  email: z.string().email('Enter a valid email'),
+  password: z.string().min(8, 'Min 8 characters'),
+});
+
+type FormValues = z.infer<typeof schema>;
+
+function LoginForm() {
+  const {control, handleSubmit, formState: {errors, isSubmitting}} = useForm<FormValues>({
+    resolver: zodResolver(schema),
+    defaultValues: {email: '', password: ''},
+  });
+
+  const onSubmit = async (data: FormValues) => {
+    await api.login(data);
+  };
+
+  return (
+    <View>
+      <Controller
+        control={control}
+        name="email"
+        render={({field: {onChange, onBlur, value}}) => (
+          <Input
+            label="Email"
+            value={value}
+            onChangeText={onChange}
+            onBlur={onBlur}
+            error={errors.email?.message}
+            keyboardType="email-address"
+            autoCapitalize="none"
+            autoComplete="email"
+            textContentType="emailAddress"
+          />
+        )}
+      />
+      <Controller
+        control={control}
+        name="password"
+        render={({field: {onChange, onBlur, value}}) => (
+          <Input
+            label="Password"
+            value={value}
+            onChangeText={onChange}
+            onBlur={onBlur}
+            error={errors.password?.message}
+            secureTextEntry
+            autoComplete="password"
+            textContentType="password"
+          />
+        )}
+      />
+      <Button onPress={handleSubmit(onSubmit)} disabled={isSubmitting}>
+        {isSubmitting ? 'Signing in...' : 'Sign in'}
+      </Button>
+    </View>
+  );
+}
+```
+
+Why this stack:
+
+- **react-hook-form** handles state, focus, dirty tracking, submit lifecycle without re-rendering on every keystroke (unlike controlled state in parent).
+- **Zod** is your single source of truth — same schema validates the form, types the values, and (on the server) validates the request body.
+- **`Controller`** integrates non-DOM inputs (TextInput is not an HTMLInputElement).
+
+---
+
+## A reusable Input component
+
+```tsx
+type InputProps = TextInputProps & {
+  label: string;
+  error?: string;
+  hint?: string;
+};
+
+export function Input({label, error, hint, ...rest}: InputProps) {
+  return (
+    <View style={styles.field}>
+      <Text style={styles.label}>{label}</Text>
+      <TextInput
+        {...rest}
+        style={[styles.input, error && styles.inputError]}
+        placeholderTextColor="#94A3B8"
+        accessibilityLabel={label}
+        accessibilityHint={hint}
+      />
+      {error
+        ? <Text style={styles.error} accessibilityLiveRegion="polite">{error}</Text>
+        : hint ? <Text style={styles.hint}>{hint}</Text> : null}
+    </View>
+  );
+}
+```
+
+Standardize this once; use it everywhere. Consistent error messaging, consistent accessibility, consistent layout.
+
+---
+
+## Schema-first validation — the killer pattern
+
+```ts title="schemas/user.ts"
+import {z} from 'zod';
+
+export const userSchema = z.object({
+  email: z.string().email(),
+  name: z.string().min(2).max(50),
+  age: z.coerce.number().int().min(13),       // accept '25' from a TextInput
+  acceptsTos: z.literal(true, {errorMap: () => ({message: 'You must accept'})}),
+  password: z
+    .string()
+    .min(8, 'At least 8 characters')
+    .regex(/[A-Z]/, 'At least one uppercase letter')
+    .regex(/\d/, 'At least one digit'),
+});
+
+export type UserInput = z.infer<typeof userSchema>;
+```
+
+The same schema:
+
+- Validates the form (`zodResolver`).
+- Types every consumer (`UserInput`).
+- Validates the API payload (server-side Zod).
+- Generates the OpenAPI spec (with zod-to-openapi).
+
+One source of truth for shape + rules.
+
+---
+
+## Cross-field validation
+
+```ts
+const passwordSchema = z.object({
+  password: z.string().min(8),
+  confirm: z.string(),
+}).refine(d => d.password === d.confirm, {
+  message: 'Passwords must match',
+  path: ['confirm'],
+});
+```
+
+`refine` runs after individual field validation; `path` directs the error to the right field.
+
+---
+
+## Async validation (uniqueness checks)
+
+```ts
+const schema = z.object({
+  username: z.string().min(3).refine(
+    async name => !(await api.checkUsernameTaken(name)),
+    {message: 'Username already taken'},
+  ),
+});
+```
+
+Pair with debounce so it doesn't fire on every keystroke:
+
+```tsx
+const debouncedValidate = useMemo(() => debounce(trigger, 400), [trigger]);
+```
+
+---
+
+## Field arrays — dynamic forms
+
+```tsx
+const {fields, append, remove} = useFieldArray({control, name: 'phones'});
+
+fields.map((field, index) => (
+  <View key={field.id}>
+    <Controller name={`phones.${index}.number`} control={control} render={...} />
+    <Button title="Remove" onPress={() => remove(index)} />
+  </View>
+));
+<Button title="Add phone" onPress={() => append({number: ''})} />
+```
+
+`field.id` is RHF-provided and stable across re-orders. **Don't** use the index as `key` — gives wrong reconciliation when removing items.
+
+---
+
+## Submission states
+
+```tsx
+const onSubmit = async (data) => {
+  try {
+    await api.login(data);
+  } catch (e) {
+    if (e instanceof ApiError && e.field) {
+      setError(e.field, {message: e.message});  // server-side validation error → form
+    } else {
+      Toast.error('Network error, please retry');
+    }
+  }
+};
+
+<Button onPress={handleSubmit(onSubmit)} disabled={isSubmitting || !isValid}>
+  {isSubmitting ? <ActivityIndicator /> : 'Submit'}
+</Button>
+```
+
+Server-side validation errors should round-trip back to the form fields so the user sees them in context.
+
+---
+
+## Accessibility — non-negotiable
+
+Every input needs:
+
+- `accessibilityLabel` — describes the field to screen readers.
+- `accessibilityHint` — optional extra context.
+- `accessibilityRole` — usually inferred from TextInput.
+- Errors announced with `accessibilityLiveRegion="polite"` (Android) or `accessibilityLabelledBy` linking to the error text (iOS via wrappers).
+- **Focus management** — on submit error, focus the first invalid field:
+
+```ts
+const firstError = Object.keys(errors)[0];
+if (firstError) inputRefs[firstError]?.current?.focus();
+```
+
+Test with VoiceOver and TalkBack. A form that crashes screen-reader users is broken.
+
+---
+
+## Library landscape
+
+<LibraryGrid columns={3} libraries={[
+  {name: 'react-hook-form', tagline: 'Performant form state', description: 'Minimal re-renders, great DX, Controller integrates non-DOM inputs.', url: 'https://react-hook-form.com', recommended: true},
+  {name: 'Zod', tagline: 'TS-first schema', description: 'Single source of truth for validation + types. Pairs perfectly with RHF.', url: 'https://zod.dev', recommended: true},
+  {name: 'Yup', tagline: 'Schema validation', description: 'Older, JS-first; viable but Zod has stronger TypeScript inference.', url: 'https://github.com/jquense/yup'},
+  {name: 'Formik', tagline: 'Controlled forms', description: 'The pre-RHF standard. Heavier re-rendering; legacy projects.', url: 'https://formik.org'},
+  {name: 'react-native-keyboard-controller', tagline: 'Keyboard UX', description: 'Modern KeyboardAware components, Reanimated-friendly.', url: 'https://kirillzyusko.github.io/react-native-keyboard-controller/', recommended: true},
+  {name: 'Tamagui Forms', tagline: 'Themed inputs', description: 'If using Tamagui, pre-built form primitives that match your design system.', url: 'https://tamagui.dev/ui/forms'},
+]} />
+
+---
+
+## Key takeaways
+
+<Callout kind="info" title="What to remember">
+- **Set every TextInput prop** — keyboardType, autoComplete, textContentType, autoCapitalize. Autofill depends on it.
+- **OTP autofill** uses `textContentType="oneTimeCode"` + `autoComplete="sms-otp"`.
+- **react-hook-form + Zod** for anything beyond 3 fields.
+- **Schema is the source of truth** — types, form validation, API validation all derive from it.
+- **`Controller` wraps TextInput** since it's not a DOM input.
+- **Round-trip server validation errors** to the form via `setError`.
+- **`react-native-keyboard-controller`** for the modern keyboard UX.
+- **Accessibility is mandatory** — labels, hints, live regions, focus on first error.
+</Callout>
+
+## Next steps
+
+→ Continue to [Lists & Input](/docs/react-native-core/lists-and-input) for high-performance list rendering and gesture-aware inputs.

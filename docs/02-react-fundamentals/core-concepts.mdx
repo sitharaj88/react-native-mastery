@@ -1,0 +1,303 @@
+---
+sidebar_position: 1
+title: React Core Concepts
+description: Deep dive into components, JSX, props, state, hooks, and the mental model behind every React Native app
+---
+
+import {Callout, FeatureGrid, ComparisonCard} from '@site/src/components/Doc';
+
+# React Core Concepts
+
+<div className="module-info">
+  <div className="module-info-item">
+    <div className="label">Module</div>
+    <div className="value">2 of 13</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Duration</div>
+    <div className="value">1 Week</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Difficulty</div>
+    <div className="value">Beginner → Intermediate</div>
+  </div>
+</div>
+
+## The mental model that changes everything
+
+React's genius is **one idea**: *UI is a function of state*. Give React a description of what the screen should look like **for a given state**, and React figures out the minimum set of changes to apply to the real UI. You never imperatively manipulate views — you describe what should exist, and React reconciles.
+
+```
+UI = f(state)
+```
+
+Internalize this and every other concept in React becomes obvious. Miss it and you'll fight the framework forever.
+
+<Callout kind="tip" title="Stop thinking imperatively">
+You don't "show the modal" or "hide the error". You **set state**, and the render function describes what's on screen *given that state*. The difference between imperative and declarative thinking is the single biggest conceptual hurdle for new React developers.
+</Callout>
+
+---
+
+## Components — the atom of React
+
+A **component** is a function that takes props and returns a piece of UI. That's it. No classes, no lifecycle methods (for function components), no ceremony.
+
+```tsx title="Greeting.tsx"
+type Props = {name: string; excited?: boolean};
+
+export function Greeting({name, excited = false}: Props) {
+  return <Text>Hello, {name}{excited ? '!' : '.'}</Text>;
+}
+```
+
+### Three rules that define good components
+
+<FeatureGrid
+  columns={3}
+  features={[
+    { icon: '🧼', title: 'Pure by default', description: 'For the same props, a component should render the same output. No side effects during render. All side effects live in useEffect.' },
+    { icon: '📦', title: 'One responsibility', description: 'A component that fetches, transforms, and renders is three components. Split by concern, not by file size.' },
+    { icon: '🪶', title: 'Small and composable', description: 'Prefer 20 small components to 2 giant ones. Composition beats configuration every time.' },
+  ]}
+/>
+
+---
+
+## JSX — it's just function calls
+
+JSX looks like HTML but it's **syntactic sugar for `React.createElement`**. When you write:
+
+```tsx
+<View style={styles.row}><Text>Hi</Text></View>
+```
+
+Babel transpiles it to:
+
+```ts
+React.createElement(View, {style: styles.row},
+  React.createElement(Text, null, 'Hi'),
+);
+```
+
+Two consequences worth internalizing:
+
+1. **JSX attributes are just function arguments.** `style={...}` is a prop called `style`.
+2. **Everything inside `{}` is an expression.** No statements allowed (no `if`, no `for`). Use ternaries and `.map()` instead.
+
+```tsx
+// Conditional rendering — three common patterns
+{isLoading && <Spinner />}                    // && for "render or nothing"
+{error ? <Error /> : <Content />}             // ternary for "one or the other"
+{items.map(i => <Row key={i.id} item={i} />)} // map for lists — key required
+```
+
+<Callout kind="warning" title="The `key` prop is not optional">
+When rendering lists, React uses `key` to identify which items changed, added, or removed. Without stable keys, React re-mounts components unnecessarily, losing state, animations, and focus. **Never** use array index as key unless the list is static and never reordered.
+</Callout>
+
+---
+
+## Props — data flows down
+
+Props are **read-only arguments** passed from parent to child. A child **never** mutates its props; if it needs to change something, it calls a callback the parent supplied.
+
+```tsx title="One-way data flow"
+function Counter() {
+  const [count, setCount] = useState(0);
+  return <Button count={count} onIncrement={() => setCount(c => c + 1)} />;
+}
+
+function Button({count, onIncrement}: {count: number; onIncrement: () => void}) {
+  // Button doesn't own `count`; it reports what the user did via `onIncrement`.
+  return <Pressable onPress={onIncrement}><Text>{count}</Text></Pressable>;
+}
+```
+
+This is called **unidirectional data flow**. State lives in one place; changes flow up via callbacks; new state flows down via props. It's simple to reason about and impossible to create circular update loops.
+
+---
+
+## State — the memory of a component
+
+State is the memory a component keeps **between renders**. Unlike props, state is **owned by the component** and can be changed (via the setter). When state changes, React schedules a re-render.
+
+```tsx
+const [count, setCount] = useState(0);
+```
+
+Three rules that prevent 90% of state bugs:
+
+1. **Never mutate state directly.** `items.push(x)` mutates the same array reference; React sees no change and skips the render. Always produce a new reference: `setItems([...items, x])`.
+2. **Use the updater form for dependent updates.** `setCount(c => c + 1)` uses the latest value. `setCount(count + 1)` uses the snapshot from this render — broken if called twice.
+3. **Don't store derived values.** `fullName` computed from `firstName + lastName` should be computed during render, not stored.
+
+<Callout kind="tip" title="When to lift state up">
+If two sibling components need the same state, move it to their nearest common parent and pass it down. This is called "lifting state up" and is the simplest form of state sharing. Reach for Context or a store only when prop drilling becomes painful (4+ levels).
+</Callout>
+
+---
+
+## Hooks — the API for stateful logic
+
+Hooks let function components use state, lifecycle, context, and refs. They replaced class components entirely. The **rules of hooks** are non-negotiable:
+
+1. **Only call hooks at the top level.** Never inside conditionals, loops, or nested functions.
+2. **Only call hooks from React functions.** Components or custom hooks — never from regular helpers.
+
+React relies on **call order** to associate each hook call with the right piece of state. Violate the order and state goes to the wrong hook.
+
+### The five hooks you'll use daily
+
+<FeatureGrid
+  columns={2}
+  features={[
+    { icon: '📦', title: 'useState', description: 'Local component state. Use for toggles, form fields, counters. Simple, fast, default choice.' },
+    { icon: '⚙️', title: 'useEffect', description: 'Synchronize with external systems: subscriptions, timers, network calls. Cleanup by returning a function.' },
+    { icon: '🔗', title: 'useContext', description: 'Read a context value without prop-drilling. Use for theme, auth user, locale.' },
+    { icon: '🧠', title: 'useMemo / useCallback', description: 'Memoize expensive computations or stable function refs. Use only when measuring proves a need.' },
+    { icon: '📍', title: 'useRef', description: 'A mutable value that persists across renders without triggering re-render. Used for imperative refs, timers, previous values.' },
+    { icon: '🛠️', title: 'useReducer', description: 'State with complex transitions. Pure function (state, action) => newState. Great for forms and wizards.' },
+  ]}
+/>
+
+### useEffect — the hook people misuse most
+
+```tsx
+useEffect(() => {
+  const id = setInterval(tick, 1000);
+  return () => clearInterval(id);   // CLEANUP — runs before next effect and on unmount
+}, []); // dep array — [] means "run once after mount"
+```
+
+**Dependency array rules:**
+
+- `[]` — runs once after mount, cleans up on unmount.
+- `[a, b]` — runs after mount AND whenever `a` or `b` changes.
+- omitted — runs after **every** render. Almost always a bug.
+
+<Callout kind="warning" title="The #1 useEffect mistake">
+Putting `setState` inside useEffect with no guard creates infinite re-render loops. Every render → effect runs → setState → new render → effect runs again. Use a dep array and update conditionally.
+</Callout>
+
+### When NOT to reach for useEffect
+
+The [You Might Not Need an Effect](https://react.dev/learn/you-might-not-need-an-effect) doctrine: most useEffect calls are unnecessary. Skip it for:
+
+- **Deriving values** — compute during render.
+- **Handling user events** — put logic in the event handler.
+- **Resetting state on prop change** — use `key` prop on the component.
+
+Reach for useEffect when you need to **synchronize with the outside world** (network, DOM, subscriptions, timers) and not before.
+
+---
+
+## Custom hooks — extracting reusable logic
+
+If you find yourself repeating the same useState + useEffect combo, extract it into a custom hook. Custom hooks are just functions named `useX` that call other hooks.
+
+```tsx title="useOnlineStatus.ts"
+import {useEffect, useState} from 'react';
+import NetInfo from '@react-native-community/netinfo';
+
+export function useOnlineStatus() {
+  const [online, setOnline] = useState(true);
+  useEffect(() => {
+    const unsub = NetInfo.addEventListener(state => setOnline(!!state.isConnected));
+    return unsub;
+  }, []);
+  return online;
+}
+
+// Consumers
+function Header() {
+  const online = useOnlineStatus();
+  return <Banner visible={!online}>You're offline</Banner>;
+}
+```
+
+Custom hooks are React's primary reuse mechanism. A well-factored app has **dozens** of small custom hooks and lean components.
+
+---
+
+## Rendering behavior — the part everyone gets wrong
+
+React re-renders a component when **any of these** happen:
+
+1. Its state changes (setState called).
+2. Its parent re-renders (default — even if its props haven't changed).
+3. A context it consumes changes.
+
+**Re-render does not mean re-mount.** A re-render executes the component function again and reconciles the output against the previous. The DOM/view updates only where they actually differ. Cheap by default.
+
+### Memoization — the tool, not the hammer
+
+`React.memo`, `useMemo`, `useCallback` skip work when inputs haven't changed. They are **optimizations**, not best practices. Wrap everything in memo and you add overhead without speed.
+
+<ComparisonCard
+  left={{
+    label: 'Reach for memo',
+    title: 'When it helps',
+    variant: 'new',
+    points: [
+      'Component renders hundreds of items',
+      'Profiler shows the same component re-rendering often with identical props',
+      'Parent re-renders frequently but this subtree doesn\'t change',
+      'Expensive computation that would run on every render',
+    ],
+  }}
+  right={{
+    label: 'Skip memo',
+    title: 'When it\'s overhead',
+    variant: 'old',
+    points: [
+      'Simple components that render text or a few elements',
+      'Props change on almost every parent render anyway',
+      'You haven\'t measured a problem',
+      'It complicates code without a measurable win',
+    ],
+  }}
+/>
+
+---
+
+## Composition vs inheritance
+
+React does not use inheritance to share UI. It uses **composition**. If two components share visual structure, pass content as `children` or render props.
+
+```tsx title="A reusable card via composition"
+function Card({title, children}: {title: string; children: ReactNode}) {
+  return (
+    <View style={styles.card}>
+      <Text style={styles.title}>{title}</Text>
+      {children}
+    </View>
+  );
+}
+
+// Use it
+<Card title="Order">
+  <Text>3 items · $42.00</Text>
+  <Button title="View" onPress={view} />
+</Card>
+```
+
+---
+
+## Key takeaways
+
+<Callout kind="info" title="What to remember">
+- **UI = f(state).** Describe what should exist; React figures out how.
+- **Components are pure functions** of props + state. Side effects live in useEffect.
+- **Props flow down, callbacks go up.** One-way data flow.
+- **Never mutate state.** Always produce a new reference; use updater form for dependent updates.
+- **Rules of hooks**: top-level only, React functions only.
+- **Most useEffect calls are unnecessary.** Use it for external system synchronization.
+- **Custom hooks are React's primary reuse mechanism.** Extract aggressively.
+- **Memoization is an optimization**, not a default. Measure before you wrap.
+- **Composition beats inheritance.** Use `children` and render props to share structure.
+</Callout>
+
+## Next steps
+
+→ Continue to [Advanced React](/docs/react-fundamentals/advanced-react) for patterns, performance, and concurrent features.

@@ -1,0 +1,287 @@
+---
+sidebar_position: 2
+title: Offline-First
+description: Deep dive into offline-first architecture - persistence, sync, conflict resolution, and the trade-offs that define mobile apps
+---
+
+import {Callout, ComparisonCard, FeatureGrid} from '@site/src/components/Doc';
+
+# Offline-First Architecture
+
+<div className="module-info">
+  <div className="module-info-item">
+    <div className="label">Module</div>
+    <div className="value">6 of 13</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Duration</div>
+    <div className="value">4 Days</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Difficulty</div>
+    <div className="value">Advanced</div>
+  </div>
+</div>
+
+## Why offline-first is the mobile default
+
+Desktops have ethernet. Servers have fiber. **Phones have tunnels, subways, elevators, basements, overloaded airport wifi, and battery-saver modes that kill the radio.** A mobile app that assumes "network available" breaks several times a day for every user.
+
+Offline-first flips the default. The **local store is the source of truth for the UI**. The network is a best-effort sync. Users keep working; data catches up.
+
+<Callout kind="tip" title="The one insight that clarifies offline-first">
+Stop treating the server as the source of truth that the UI reads. Treat the **local cache** as the source of truth. The server is a peer you sync with — sometimes successfully, sometimes later.
+</Callout>
+
+---
+
+## The three offline maturity levels
+
+<FeatureGrid
+  columns={3}
+  features={[
+    { icon: '🟥', title: 'Level 1 — Brittle', description: '"Loading" spinners everywhere. Every screen fails without network. Still unfortunately common.' },
+    { icon: '🟨', title: 'Level 2 — Read-only cache', description: 'Previously-seen data renders offline; writes blocked. TanStack Query + persister hits this easily.' },
+    { icon: '🟩', title: 'Level 3 — Offline-first', description: 'Reads AND writes work offline. Writes queue and replay on reconnect. Sophisticated, but table-stakes for serious apps.' },
+  ]}
+/>
+
+Aim for Level 2 in most apps. Level 3 is worth the complexity for note-taking, task managers, messaging, field tools, healthcare, logistics.
+
+---
+
+## Storage layers — picking the right one
+
+<ComparisonCard
+  left={{
+    label: 'Key-value',
+    title: 'MMKV',
+    variant: 'new',
+    points: [
+      '30× faster than AsyncStorage, sync API',
+      'Encrypted on iOS',
+      'Perfect for prefs, flags, small JSON blobs',
+      'NOT for collections with complex queries',
+    ],
+  }}
+  right={{
+    label: 'Structured',
+    title: 'SQLite (expo-sqlite / op-sqlite)',
+    variant: 'new',
+    points: [
+      'Relational queries, indexes, transactions',
+      'Handles 100k+ rows comfortably',
+      'op-sqlite is JSI-backed and very fast',
+      'Best for collections you query (feed, messages, tasks)',
+    ],
+  }}
+/>
+
+**Rule of thumb**: scalars → MMKV. Collections → SQLite. Huge binary blobs (images, PDFs) → filesystem (`expo-file-system`).
+
+---
+
+## Read caching — the easy 80%
+
+For REST/GraphQL apps, the fastest path to good offline UX is **persisting the query cache**.
+
+```bash
+npm install @tanstack/react-query-persist-client @tanstack/query-sync-storage-persister
+```
+
+```ts title="Persist TanStack Query cache"
+import {QueryClient} from '@tanstack/react-query';
+import {persistQueryClient} from '@tanstack/react-query-persist-client';
+import {createSyncStoragePersister} from '@tanstack/query-sync-storage-persister';
+import {MMKV} from 'react-native-mmkv';
+
+const mmkv = new MMKV();
+const queryClient = new QueryClient({
+  defaultOptions: {queries: {gcTime: 1000 * 60 * 60 * 24}},  // keep 24h
+});
+
+persistQueryClient({
+  queryClient,
+  persister: createSyncStoragePersister({
+    storage: {
+      getItem: key => mmkv.getString(key) ?? null,
+      setItem: (key, val) => mmkv.set(key, val),
+      removeItem: key => mmkv.delete(key),
+    },
+  }),
+  maxAge: 1000 * 60 * 60 * 24,
+});
+```
+
+What this gives you:
+
+- App opens → cached data renders instantly from MMKV.
+- Background refetch if online.
+- User sees last-known state offline.
+- New data seamlessly replaces cached data when network returns.
+
+---
+
+## Write queuing — the hard 20%
+
+When offline, user actions (post, like, delete) still need to feel instant. Two patterns:
+
+### Pattern A — Optimistic update + TanStack Mutation queue
+
+```ts
+const postComment = useMutation({
+  mutationFn: (body: string) => api.post('/comments', {body}),
+  onMutate: async body => {
+    await qc.cancelQueries({queryKey: ['comments']});
+    const prev = qc.getQueryData(['comments']);
+    qc.setQueryData(['comments'], (old: Comment[] = []) => [
+      ...old,
+      {id: `temp-${Date.now()}`, body, pending: true},
+    ]);
+    return {prev};
+  },
+  onError: (_err, _vars, ctx) => qc.setQueryData(['comments'], ctx?.prev),
+  onSettled: () => qc.invalidateQueries({queryKey: ['comments']}),
+  retry: 5,
+  retryDelay: i => Math.min(1000 * 2 ** i, 30_000),  // exp backoff capped at 30s
+});
+```
+
+With retry + backoff, mutations keep trying. When network returns, they succeed.
+
+### Pattern B — Explicit outbox queue (for richer flows)
+
+When mutations need ordering, dependencies, or user-visible status ("3 items pending sync"), keep a persistent outbox.
+
+```ts
+// outbox schema in SQLite
+type OutboxItem = {
+  id: string;
+  type: 'postComment' | 'likePost' | 'deleteTask';
+  payload: string;           // JSON
+  attempts: number;
+  lastError: string | null;
+  createdAt: number;
+};
+```
+
+A sync worker drains the outbox when network is available:
+
+```ts
+import NetInfo from '@react-native-community/netinfo';
+
+NetInfo.addEventListener(async state => {
+  if (!state.isConnected) return;
+  const pending = await db.getAllAsync<OutboxItem>('SELECT * FROM outbox ORDER BY createdAt');
+  for (const item of pending) {
+    try {
+      await executeOutboxItem(item);
+      await db.runAsync('DELETE FROM outbox WHERE id = ?', item.id);
+    } catch (e) {
+      await db.runAsync(
+        'UPDATE outbox SET attempts = attempts + 1, lastError = ? WHERE id = ?',
+        String(e), item.id,
+      );
+    }
+  }
+});
+```
+
+<Callout kind="tip" title="Let users see the queue">
+If offline is a real use case for your app, show a small "X items waiting to sync" pill. Transparency beats surprise — users feel safe when they know nothing was lost.
+</Callout>
+
+---
+
+## Conflict resolution — the unavoidable problem
+
+Two devices edit the same record offline, both come back online. Whose version wins?
+
+<FeatureGrid
+  columns={3}
+  features={[
+    { icon: '⏱️', title: 'Last-write-wins', description: 'Simple, often correct for single-user apps across devices. Fails for collaborative editing.' },
+    { icon: '🔢', title: 'Version vectors', description: 'Each record has a version number; server rejects stale writes. User sees conflict UI and picks.' },
+    { icon: '🧩', title: 'CRDTs', description: 'Mathematically mergeable data structures (Yjs, Automerge). Magical for collaborative text but complex to adopt.' },
+  ]}
+/>
+
+For most apps, **optimistic concurrency with version numbers** is the pragmatic choice:
+
+```ts
+PATCH /tasks/42
+If-Match: "version-7"
+{ "title": "Buy milk and bread" }
+
+// 200 → success, new version returned
+// 412 Precondition Failed → client had stale data; fetch latest and merge
+```
+
+---
+
+## What to do when sync fails
+
+Not every mutation should retry forever. Classify failures:
+
+| Error | Action |
+|-------|--------|
+| `Network error` | Retry with backoff |
+| `5xx server error` | Retry with backoff, cap attempts at 10 |
+| `409 Conflict` | Fetch latest, present merge UI |
+| `401 Unauthorized` | Refresh token, retry once; then force reauth |
+| `403 Forbidden` | Abort — permission changed, drop from queue |
+| `400 Bad Request` | Abort — payload is broken, alert user |
+| `410 Gone` | Abort — resource deleted upstream |
+
+Log aborted mutations so you can investigate patterns in production.
+
+---
+
+## Real-time sync — when you need live updates
+
+Periodic polling is wasteful on battery. For live apps, use **WebSocket**, **Server-Sent Events**, or **Firestore/Supabase real-time** subscriptions.
+
+```ts title="WebSocket reconnect with heartbeat"
+class LiveSocket {
+  private ws?: WebSocket;
+  private reconnectAttempts = 0;
+
+  connect() {
+    this.ws = new WebSocket(WS_URL);
+    this.ws.onopen = () => { this.reconnectAttempts = 0; this.heartbeat(); };
+    this.ws.onmessage = e => this.onMessage(JSON.parse(e.data));
+    this.ws.onclose = () => this.scheduleReconnect();
+    this.ws.onerror = () => this.ws?.close();
+  }
+
+  private scheduleReconnect() {
+    const delay = Math.min(1000 * 2 ** this.reconnectAttempts++, 30_000);
+    setTimeout(() => this.connect(), delay);
+  }
+
+  private heartbeat() {
+    setInterval(() => this.ws?.readyState === WebSocket.OPEN && this.ws.send('ping'), 25_000);
+  }
+}
+```
+
+Pair with the local cache: incoming messages update the cache; UI re-renders; offline queue handles outgoing.
+
+---
+
+## Key takeaways
+
+<Callout kind="info" title="What to remember">
+- **Local storage is the source of truth** for the UI; network is a sync.
+- **Three maturity levels**: brittle → read-only cache → full offline-first. Aim for Level 2 everywhere; Level 3 where it matters.
+- **MMKV for scalars, SQLite for collections**, filesystem for blobs.
+- **Persist the query cache** — the fastest 80% win.
+- **Outbox queue + exponential backoff** for writes; show users the queue.
+- **Classify failures** — not every error retries. Some abort; some need UI.
+- **Optimistic concurrency with versions** handles most conflicts; CRDTs if you need collaborative editing.
+- **WebSocket with heartbeat + reconnect** for live updates; fall back gracefully offline.
+</Callout>
+
+## Next steps
+
+→ Continue to [Advanced Networking](/docs/networking-api/advanced-networking) for streaming, WebSockets, and background sync.

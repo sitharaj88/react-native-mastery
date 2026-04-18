@@ -1,0 +1,346 @@
+---
+sidebar_position: 1
+title: Native Integration
+description: Deep dive into bridging native modules - JSI, TurboModules, Fabric, and writing platform code that React Native can call
+---
+
+import {Diagram, BridgeDiagram, ThreadsDiagram, Callout, ComparisonCard, FeatureGrid} from '@site/src/components/Doc';
+
+# Native Integration
+
+<div className="module-info">
+  <div className="module-info-item">
+    <div className="label">Module</div>
+    <div className="value">9 of 13</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Duration</div>
+    <div className="value">5 Days</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Difficulty</div>
+    <div className="value">Advanced</div>
+  </div>
+</div>
+
+## Why you need native code at all
+
+React Native covers ~95% of what apps need: UI, navigation, networking, storage, animations. But that last 5% — Bluetooth, HealthKit, camera color profiles, custom video codecs, payment SDKs, biometric hardware — only exists in native land.
+
+Native integration is how you reach into Swift/Kotlin (or Obj-C/Java) and expose capabilities to JS. With the **New Architecture (TurboModules + Fabric)**, this is faster, type-safe, and dramatically cleaner than the legacy bridge.
+
+<Callout kind="tip" title="Look in the registry first">
+Before writing native code, search [reactnative.directory](https://reactnative.directory) and npm. The probability that someone has already wrapped your SDK is &gt;80%. The next-best option is **Expo Modules API** — write thin Swift/Kotlin once, both platforms work.
+</Callout>
+
+---
+
+## The integration spectrum
+
+<FeatureGrid
+  columns={3}
+  features={[
+    { icon: '🟢', title: 'Use a community module', description: 'react-native-camera-vision, react-native-bluetooth-classic, etc. Zero native code; npm install and go.' },
+    { icon: '🟡', title: 'Expo Modules API', description: 'Write a thin native wrapper using a single Swift/Kotlin API surface that targets both platforms cleanly.' },
+    { icon: '🔴', title: 'TurboModule from scratch', description: 'When you need full control, custom threading, or to wrap a non-trivial SDK. Most work, most power.' },
+  ]}
+/>
+
+---
+
+## How native calls work — the architecture
+
+<Diagram title="JSI direct invocation" caption="With TurboModules, JS calls native synchronously through JSI by holding HostObject pointers. No JSON serialization, no async bridge queue.">
+  <BridgeDiagram />
+</Diagram>
+
+The legacy bridge serialized arguments to JSON and posted them to a thread. **JSI eliminates that** — JS holds a direct reference to a C++ HostObject; calling a method invokes the native function directly. Synchronous when needed, faster, type-safe.
+
+Threading still matters:
+
+<Diagram title="Where native code runs" caption="Native methods may run on the JS thread, the UI thread, or a custom dispatch queue depending on declaration. Choose deliberately.">
+  <ThreadsDiagram />
+</Diagram>
+
+---
+
+## Expo Modules API — the modern default
+
+If you're on Expo (managed or bare), this is the path. One file per platform, declarative function declarations, automatic codegen.
+
+```bash
+npx create-expo-module my-module
+```
+
+```kotlin title="android/src/main/java/expo/modules/mymodule/MyModule.kt"
+package expo.modules.mymodule
+import expo.modules.kotlin.modules.Module
+import expo.modules.kotlin.modules.ModuleDefinition
+
+class MyModule : Module() {
+  override fun definition() = ModuleDefinition {
+    Name("MyModule")
+
+    Function("greet") { name: String -> "Hello, $name from Android" }
+
+    AsyncFunction("readBattery") {
+      val mgr = appContext.reactContext!!.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
+      mgr.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+    }
+
+    Events("onBatteryChange")  // declare emittable events
+  }
+}
+```
+
+```swift title="ios/MyModule.swift"
+import ExpoModulesCore
+
+public class MyModule: Module {
+  public func definition() -> ModuleDefinition {
+    Name("MyModule")
+
+    Function("greet") { (name: String) in
+      "Hello, \(name) from iOS"
+    }
+
+    AsyncFunction("readBattery") { () -> Int in
+      UIDevice.current.isBatteryMonitoringEnabled = true
+      return Int(UIDevice.current.batteryLevel * 100)
+    }
+
+    Events("onBatteryChange")
+  }
+}
+```
+
+```ts title="src/index.ts"
+import {requireNativeModule} from 'expo-modules-core';
+const MyModule = requireNativeModule('MyModule');
+
+export const greet = (name: string): string => MyModule.greet(name);
+export const readBattery = (): Promise<number> => MyModule.readBattery();
+```
+
+**Why this is the right answer 90% of the time**:
+
+- One mental model across platforms.
+- Async/sync decided per function with a single keyword.
+- Events, view registration, lifecycle hooks — all first-class.
+- Codegen handles the JSI plumbing.
+
+---
+
+## TurboModules from scratch (bare RN)
+
+When you're not on Expo or need deeper integration, write a TurboModule using the Codegen + spec pattern.
+
+```ts title="specs/NativeBattery.ts"
+import type {TurboModule} from 'react-native/Libraries/TurboModule/RCTExport';
+import {TurboModuleRegistry} from 'react-native';
+
+export interface Spec extends TurboModule {
+  greet(name: string): string;
+  readBattery(): Promise<number>;
+  getConstants(): {batteryUnit: string};
+}
+
+export default TurboModuleRegistry.getEnforcing<Spec>('NativeBattery');
+```
+
+```js title="package.json"
+{
+  "codegenConfig": {
+    "name": "NativeBatterySpec",
+    "type": "modules",
+    "jsSrcsDir": "specs"
+  }
+}
+```
+
+Codegen emits Obj-C++ headers and Java interfaces. You implement them; React Native wires the rest.
+
+```kotlin title="android — implementing the generated interface"
+class NativeBattery(ctx: ReactApplicationContext) : NativeBatterySpec(ctx) {
+  override fun greet(name: String) = "Hello, $name"
+  override fun readBattery(promise: Promise) {
+    val mgr = reactApplicationContext.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
+    promise.resolve(mgr.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY))
+  }
+  override fun getTypedExportedConstants() = mapOf("batteryUnit" to "%")
+}
+```
+
+```mm title="iOS — implementing in Obj-C++"
+#import "NativeBattery.h"
+@implementation NativeBattery
+RCT_EXPORT_MODULE()
+- (NSString *)greet:(NSString *)name { return [NSString stringWithFormat:@"Hello, %@", name]; }
+- (void)readBattery:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject {
+  [UIDevice currentDevice].batteryMonitoringEnabled = YES;
+  resolve(@((int)([UIDevice currentDevice].batteryLevel * 100)));
+}
+@end
+```
+
+---
+
+## Fabric — native UI components
+
+The same Codegen pipeline produces **native view components**. Wrap a UIKit/Android view (a video player, a map, a chart) and expose it as a React component.
+
+```ts title="specs/MyVideoView.ts"
+import type {ViewProps} from 'react-native';
+import {codegenNativeComponent} from 'react-native';
+import type {DirectEventHandler, Float} from 'react-native/Libraries/Types/CodegenTypes';
+
+interface PlaybackEvent {position: Float; duration: Float}
+interface NativeProps extends ViewProps {
+  src: string;
+  paused?: boolean;
+  onPlayback?: DirectEventHandler<PlaybackEvent>;
+}
+
+export default codegenNativeComponent<NativeProps>('MyVideoView');
+```
+
+Codegen emits the C++ shadow node + view config. Implement the view manager on each platform; Fabric handles measurement, layout, and prop diffing.
+
+---
+
+## Threading rules
+
+<ComparisonCard
+  left={{
+    label: 'Wrong',
+    title: 'Block the JS thread',
+    variant: 'old',
+    points: [
+      'Heavy work in a synchronous TurboModule call',
+      'JS pauses; UI freezes for the duration',
+      'Common with file I/O and crypto',
+    ],
+  }}
+  right={{
+    label: 'Right',
+    title: 'Async with native dispatch',
+    variant: 'new',
+    points: [
+      'Long work returns a Promise',
+      'Run on a background dispatch queue / coroutine',
+      'Resolve back on whatever thread JS expects',
+    ],
+  }}
+/>
+
+```kotlin
+AsyncFunction("hashFile") { path: String, promise: Promise ->
+  CoroutineScope(Dispatchers.IO).launch {
+    try { promise.resolve(sha256(File(path))) }
+    catch (e: Exception) { promise.reject("HASH_ERR", e) }
+  }
+}
+```
+
+```swift
+AsyncFunction("hashFile") { (path: String) async throws -> String in
+  try await Task.detached(priority: .background) {
+    try sha256(URL(fileURLWithPath: path))
+  }.value
+}
+```
+
+---
+
+## Permissions — the part everyone forgets
+
+iOS requires **purpose strings** in `Info.plist`. Android requires `<uses-permission>` in the manifest **and** runtime requests for dangerous permissions.
+
+```xml title="android/app/src/main/AndroidManifest.xml"
+<uses-permission android:name="android.permission.CAMERA" />
+<uses-permission android:name="android.permission.RECORD_AUDIO" />
+```
+
+```xml title="ios — app.json or Info.plist"
+"infoPlist": {
+  "NSCameraUsageDescription": "Allow $(PRODUCT_NAME) to record video for your stories.",
+  "NSMicrophoneUsageDescription": "Audio for video recordings."
+}
+```
+
+Use **react-native-permissions** for a single API across platforms. Always check + request:
+
+```ts
+import {check, request, RESULTS, PERMISSIONS} from 'react-native-permissions';
+
+const result = await check(PERMISSIONS.IOS.CAMERA);
+if (result === RESULTS.DENIED) await request(PERMISSIONS.IOS.CAMERA);
+```
+
+<Callout kind="warning" title="Purpose strings are reviewed">
+Vague strings ("Camera access required") get rejected by Apple. Be specific: "to record video for your stories". Reviewers reject &gt; 1000 apps a week for this.
+</Callout>
+
+---
+
+## Communicating from native back to JS
+
+Three patterns:
+
+1. **Promise resolve** — request/response.
+2. **Event emitter** — fire-and-forget streams (sensor data, BLE notifications).
+3. **Callbacks** — legacy; prefer Promises.
+
+```ts
+import {NativeEventEmitter, NativeModules} from 'react-native';
+const emitter = new NativeEventEmitter(NativeModules.MyBattery);
+const sub = emitter.addListener('onBatteryChange', e => setLevel(e.level));
+return () => sub.remove();
+```
+
+---
+
+## Testing native modules
+
+- **Unit test the Swift/Kotlin code** with XCTest / JUnit. Treat native code as native code.
+- **Mock the JS surface** in Jest with `jest.mock('./MyModule', () => ({greet: jest.fn()}))`.
+- **End-to-end** with Detox or Maestro to exercise the real native code on device.
+
+---
+
+## Distribution
+
+Once your module works, publish to npm. Two layouts:
+
+- **Expo Modules** template ships with `expo-modules-config` so consumers don't need any extra setup.
+- **Bare RN** modules need `react-native.config.js` so the autolinker discovers them.
+
+```js title="react-native.config.js"
+module.exports = {
+  dependency: {
+    platforms: {
+      ios: {},
+      android: {},
+    },
+  },
+};
+```
+
+---
+
+## Key takeaways
+
+<Callout kind="info" title="What to remember">
+- **Search the registry first** — &gt;80% of needs already have a community module.
+- **Expo Modules API is the modern default** — single file per platform, async/sync per function.
+- **TurboModules + JSI** removed the bridge bottleneck; calls are now direct C++.
+- **Fabric** wraps native views with the same Codegen pipeline.
+- **Always async heavy work** to a background queue/coroutine; never block the JS thread.
+- **Permissions need both manifest declaration and a runtime request** — and Apple reviews the purpose strings.
+- **Test native code with XCTest/JUnit**; mock the JS surface in Jest.
+- **Distribute as a normal npm package**; autolinking + Expo Modules config handle the wiring.
+</Callout>
+
+## Next steps
+
+→ Continue to [Device Features](/docs/native-modules/device-features) for camera, sensors, biometrics, or [Platform Features](/docs/native-modules/platform-features) for OS-specific integrations.

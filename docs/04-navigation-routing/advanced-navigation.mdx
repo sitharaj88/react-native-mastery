@@ -1,0 +1,388 @@
+---
+sidebar_position: 2
+title: Advanced Navigation
+description: Deep dive into nested navigators, typed linking, auth flows, modals, shared element transitions, and state restoration
+---
+
+import {Diagram, NavigationStackDiagram, Callout, ComparisonCard, FeatureGrid} from '@site/src/components/Doc';
+
+# Advanced Navigation
+
+<div className="module-info">
+  <div className="module-info-item">
+    <div className="label">Module</div>
+    <div className="value">4 of 13</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Duration</div>
+    <div className="value">4 Days</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Difficulty</div>
+    <div className="value">Advanced</div>
+  </div>
+</div>
+
+## Beyond the basics
+
+You've built screens, pushed routes, and passed params. This module tackles the patterns that separate simple demos from production apps: deeply nested navigators, **type-safe linking end-to-end**, auth flows that survive token refresh, modals that compose with gestures, and state restoration that respects security.
+
+<Callout kind="tip" title="The mindset shift">
+Navigation is a **tree of JSON state**. Every imperative helper (push, replace, reset) is a transformation of that tree. Think in trees and you'll debug 10x faster.
+</Callout>
+
+---
+
+## Nested navigators — the production shape
+
+Real apps compose multiple navigator types. The canonical tree:
+
+<Diagram title="Production navigator tree" caption="Root Stack wraps Auth vs Main swap. Main has Tabs with per-tab Stacks. Modals live at the Root so they float above tabs.">
+  <NavigationStackDiagram />
+</Diagram>
+
+- **Root Stack** — the top-level. Handles auth/main swap and modal presentation.
+- **Auth Stack** — login, register, forgot password. Rendered when user is signed out.
+- **Main Tabs** — bottom tabs with independent histories.
+- **Per-tab Stacks** — each tab owns its push/pop history so switching away doesn't reset it.
+
+```tsx title="RootNavigator.tsx"
+function RootNavigator() {
+  const user = useAuthStore(s => s.user);
+  return (
+    <Stack.Navigator screenOptions={{headerShown: false}}>
+      {user ? (
+        <Stack.Group>
+          <Stack.Screen name="Main" component={MainTabs} />
+          <Stack.Group screenOptions={{presentation: 'modal'}}>
+            <Stack.Screen name="Compose" component={ComposeScreen} />
+            <Stack.Screen name="Filters" component={FiltersScreen} />
+          </Stack.Group>
+        </Stack.Group>
+      ) : (
+        <Stack.Screen name="Auth" component={AuthStack} />
+      )}
+    </Stack.Navigator>
+  );
+}
+```
+
+---
+
+## Type-safe linking — end-to-end
+
+Navigation is only as safe as its weakest link. Three things must be typed:
+
+1. **The param lists per navigator.**
+2. **Screen components' `route` and `navigation` props.**
+3. **The linking config.**
+
+```ts title="types/navigation.ts"
+import type {NativeStackScreenProps} from '@react-navigation/native-stack';
+import type {BottomTabScreenProps} from '@react-navigation/bottom-tabs';
+import type {CompositeScreenProps} from '@react-navigation/native';
+
+export type RootStackParamList = {
+  Main: NavigatorScreenParams<MainTabParamList>;
+  Compose: {replyTo?: string};
+  Filters: undefined;
+  Auth: NavigatorScreenParams<AuthStackParamList>;
+};
+
+export type MainTabParamList = {
+  Home: NavigatorScreenParams<HomeStackParamList>;
+  Search: undefined;
+  Cart: undefined;
+  Profile: {userId?: string};
+};
+
+export type HomeStackParamList = {
+  Feed: undefined;
+  Product: {id: string; from?: 'feed' | 'search'};
+};
+
+// A composite prop type for screens nested inside tab + stack
+export type ProductScreenProps = CompositeScreenProps<
+  NativeStackScreenProps<HomeStackParamList, 'Product'>,
+  BottomTabScreenProps<MainTabParamList>
+>;
+
+// Global augmentation so useNavigation() returns the right type everywhere
+declare global {
+  namespace ReactNavigation {
+    interface RootParamList extends RootStackParamList {}
+  }
+}
+```
+
+Now `navigation.navigate('Product', {id: '42'})` autocompletes and errors on typos across the entire tree.
+
+---
+
+## Deep linking in nested trees
+
+Deep links must resolve into the **full nested path**. `myshop://product/42` should open: Root → Main → Home tab → Feed stack → Product screen.
+
+```ts title="linking.ts"
+export const linking: LinkingOptions<RootStackParamList> = {
+  prefixes: ['myshop://', 'https://myshop.com'],
+  config: {
+    screens: {
+      Main: {
+        screens: {
+          Home: {
+            screens: {
+              Feed: '',
+              Product: 'product/:id',
+            },
+          },
+          Search: 'search',
+          Cart: 'cart',
+          Profile: 'u/:userId?',
+        },
+      },
+      Compose: 'compose',
+      Auth: {
+        screens: {
+          Login: 'login',
+          Register: 'register',
+        },
+      },
+    },
+  },
+};
+```
+
+<Callout kind="tip" title="Test deep links before shipping">
+iOS Simulator: `xcrun simctl openurl booted "myshop://product/42"`. Android emulator: `adb shell am start -W -a android.intent.action.VIEW -d "myshop://product/42"`. Build a small script and run it in CI against every published link.
+</Callout>
+
+### Universal links (iOS) and App Links (Android)
+
+HTTPS URLs that open your app when installed and fall back to web when not. Requires:
+
+- **iOS**: `apple-app-site-association` file hosted on your domain + `associatedDomains` entitlement.
+- **Android**: `assetlinks.json` + `android:autoVerify="true"` intent filter.
+
+Expo handles both via `app.json` `associatedDomains` and `intentFilters` configs — one place, both platforms.
+
+---
+
+## Auth flows — the right way to swap stacks
+
+The common mistake: showing Login inside the main navigator and calling `navigation.reset` on success. The right pattern: **lift auth state above the navigator and render different subtrees**.
+
+```tsx
+function RootNavigator() {
+  const {user, isLoading} = useAuth();
+
+  if (isLoading) return <SplashScreen />;
+
+  return (
+    <Stack.Navigator screenOptions={{headerShown: false}}>
+      {user ? (
+        <Stack.Screen name="Main" component={MainTabs} />
+      ) : (
+        <Stack.Screen name="Auth" component={AuthStack} />
+      )}
+    </Stack.Navigator>
+  );
+}
+```
+
+When `user` becomes non-null:
+
+1. React-Navigation **diffs the screen definitions** and unmounts the Auth subtree.
+2. Cleanup effects in Auth run automatically.
+3. Main subtree mounts with a clean history (no "Back to login" button).
+4. The native stack runs the default transition.
+
+No imperative calls. No stale state. No "reset then navigate" dance.
+
+---
+
+## Guarding specific routes
+
+Sometimes only **part** of the main app needs auth (checkout requires a verified email, admin panel requires a role). Two options:
+
+<ComparisonCard
+  left={{
+    label: 'Guard inside the screen',
+    title: 'useEffect redirect',
+    variant: 'old',
+    points: [
+      'Screen renders, then effect redirects',
+      'Brief flash of protected UI before redirect',
+      'Logic scattered across screens',
+      'Hard to test',
+    ],
+  }}
+  right={{
+    label: 'Guard at the navigator',
+    title: 'Conditional Stack.Screen',
+    variant: 'new',
+    points: [
+      'Protected screen is never even mounted',
+      'No flash; screen simply doesn\'t exist',
+      'Single source of truth',
+      'Easy to test — check which screens are registered',
+    ],
+  }}
+/>
+
+```tsx title="Guard pattern"
+<Stack.Navigator>
+  <Stack.Screen name="Home" component={HomeScreen} />
+  {user?.emailVerified && (
+    <Stack.Screen name="Checkout" component={CheckoutScreen} />
+  )}
+  {user?.role === 'admin' && (
+    <Stack.Screen name="Admin" component={AdminScreen} />
+  )}
+</Stack.Navigator>
+```
+
+Attempts to navigate to a non-registered screen log a warning in dev — easy to catch in tests.
+
+---
+
+## Modals and bottom sheets — composition patterns
+
+### Modal stacks at the Root
+
+Modals that should cover the whole app (compose, filters, image viewer) belong in the **Root stack** with `presentation: 'modal'` or `'fullScreenModal'`. Placing them inside a tab means they're covered by the tab bar.
+
+### Bottom sheets
+
+For interactive sheets that users drag, pair React Navigation with `@gorhom/bottom-sheet`:
+
+```tsx
+import BottomSheet from '@gorhom/bottom-sheet';
+
+function ProductScreen() {
+  const sheetRef = useRef<BottomSheet>(null);
+  return (
+    <>
+      <View>{/* screen content */}</View>
+      <BottomSheet ref={sheetRef} snapPoints={['25%', '90%']} index={-1}>
+        <ReviewsList />
+      </BottomSheet>
+    </>
+  );
+}
+```
+
+The bottom sheet **isn't a navigation route** — it's a component with open/close state. If you need deep links to it, combine: a modal route that, when opened, immediately shows the sheet.
+
+---
+
+## Header customization
+
+Headers are per-screen and can be computed from navigation state. The common need: a header button that uses screen state.
+
+```tsx title="Dynamic header with stable refs"
+function ProductScreen() {
+  const navigation = useNavigation<Nav>();
+  const [favorited, setFavorited] = useState(false);
+
+  // useLayoutEffect, not useEffect — runs before paint to avoid flicker
+  useLayoutEffect(() => {
+    navigation.setOptions({
+      headerRight: () => (
+        <Pressable onPress={() => setFavorited(f => !f)}>
+          <Icon name={favorited ? 'heart-filled' : 'heart'} />
+        </Pressable>
+      ),
+    });
+  }, [navigation, favorited]);
+}
+```
+
+<Callout kind="warning" title="Header perf trap">
+Recomputing `headerRight` on every render causes the header to re-layout each time. Wrap expensive header content in useMemo or pull state into a small dedicated hook.
+</Callout>
+
+---
+
+## State persistence — carefully
+
+```tsx
+<NavigationContainer
+  initialState={restoredState}
+  onStateChange={state => AsyncStorage.setItem('NAV_STATE', JSON.stringify(state))}>
+  {/* ... */}
+</NavigationContainer>
+```
+
+**Three rules for safety:**
+
+1. **Only persist in dev** or for specific auth states — dropping a user back into `/checkout/payment` with an expired token is a support ticket.
+2. **Validate restored state** — check that the referenced screens still exist (feature removed? build crashes on restore).
+3. **Version your state** — store a schema version alongside; on mismatch, discard and restart at root.
+
+---
+
+## Shared element transitions
+
+Reanimated 3.5+ supports shared element transitions via `sharedTransitionTag`:
+
+```tsx
+// Screen A
+<Animated.Image source={...} sharedTransitionTag={`hero-${product.id}`} />
+
+// Screen B
+<Animated.Image source={...} sharedTransitionTag={`hero-${product.id}`} />
+```
+
+The image morphs position and size across navigation. Powerful for e-commerce product detail transitions — the small thumbnail expands into the hero.
+
+---
+
+## Navigation events
+
+Subscribe to transitions for analytics, focus-based refetching, or cleanup:
+
+```tsx
+useFocusEffect(
+  useCallback(() => {
+    // Runs on screen focus
+    analytics.screen('Product', {id});
+    return () => {
+      // Runs on screen blur
+    };
+  }, [id]),
+);
+
+// Low-level event
+useEffect(() => {
+  const unsub = navigation.addListener('beforeRemove', e => {
+    if (hasUnsavedChanges) {
+      e.preventDefault();
+      Alert.alert('Discard changes?', '', [
+        {text: 'Stay', style: 'cancel'},
+        {text: 'Discard', onPress: () => navigation.dispatch(e.data.action)},
+      ]);
+    }
+  });
+  return unsub;
+}, [navigation, hasUnsavedChanges]);
+```
+
+---
+
+## Key takeaways
+
+<Callout kind="info" title="What to remember">
+- **Compose nested navigators**: Root (modal+auth swap) → Main tabs → per-tab stacks.
+- **Type-safe linking** requires typed param lists + composite screen props + module augmentation.
+- **Guard routes at the navigator level**, not with useEffect redirects.
+- **Auth flows swap subtrees**; never `reset` imperatively.
+- **Modals belong at the Root stack** so they float over tabs.
+- **Persist nav state carefully** — validate and version; protect secured routes on restore.
+- **Shared element transitions** add native polish; use sparingly on hero surfaces.
+- **`useFocusEffect` + `beforeRemove`** handle analytics and "are you sure?" dialogs cleanly.
+</Callout>
+
+## Next steps
+
+→ Revisit [React Navigation basics](/docs/navigation-routing/react-navigation) or continue to [State Management](/docs/state-management/local-global-state) for how auth state drives the root swap.

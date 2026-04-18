@@ -1,0 +1,357 @@
+---
+sidebar_position: 8
+title: Accessibility
+description: Deep dive into building inclusive React Native apps - VoiceOver, TalkBack, semantic roles, focus order, dynamic type, and testing
+---
+
+import {Callout, FeatureGrid, ComparisonCard} from '@site/src/components/Doc';
+
+# Accessibility
+
+<div className="module-info">
+  <div className="module-info-item">
+    <div className="label">Module</div>
+    <div className="value">3 of 13</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Duration</div>
+    <div className="value">2 Days</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Difficulty</div>
+    <div className="value">Intermediate</div>
+  </div>
+</div>
+
+## Why accessibility is non-optional
+
+15% of the world has a disability. On mobile, accessibility means screen readers (VoiceOver / TalkBack), large text, reduced motion, voice control, switch control, and high contrast. Designing for these isn't charity — it's good engineering. Accessible apps:
+
+- **Reach more users** — accessibility is also a market.
+- **Pass legal requirements** — ADA, EAA (EU 2025), WCAG.
+- **Are easier to test** — semantic roles enable Testing Library queries.
+- **Have better SEO equivalents** on the web (RNW + ARIA).
+- **Force clean component design** — accessible components are well-named, well-structured.
+
+<Callout kind="tip" title="The discipline">
+Accessibility isn't a phase at the end of the sprint. It's three lines per component: `accessibilityRole`, `accessibilityLabel`, `accessibilityHint`. Start each component with these props.
+</Callout>
+
+---
+
+## The four pillars
+
+<FeatureGrid
+  columns={2}
+  features={[
+    { icon: '👁️', title: 'Perceivable', description: 'Screen readers must announce what users see. Color isn\'t the only signal. Text scales with system size.' },
+    { icon: '👆', title: 'Operable', description: 'Every action achievable by tap must also be reachable by switch control, voice, or keyboard.' },
+    { icon: '🧠', title: 'Understandable', description: 'Predictable navigation. Clear error messages. Consistent labels.' },
+    { icon: '🛠️', title: 'Robust', description: 'Works with assistive tech across OS versions. Standard roles over custom hacks.' },
+  ]}
+/>
+
+---
+
+## Semantic roles — the foundation
+
+```tsx
+<Pressable
+  accessibilityRole="button"
+  accessibilityLabel="Add to cart"
+  accessibilityHint="Adds this product to your shopping cart"
+  onPress={addToCart}
+>
+  <Text>Add</Text>
+</Pressable>
+```
+
+The three keys:
+
+- **`accessibilityRole`** — what kind of element this is. Common values: `button`, `link`, `header`, `image`, `text`, `search`, `summary`, `imagebutton`, `keyboardkey`, `radio`, `checkbox`, `switch`, `tab`, `tablist`, `menu`, `menuitem`, `progressbar`, `alert`.
+- **`accessibilityLabel`** — what screen readers announce. Should be concise, no need to include "button" (the role does that).
+- **`accessibilityHint`** — extra detail about the action's consequence. Optional.
+
+Without these, screen readers either skip the element or announce its visual contents (which may be an icon glyph, useless to a blind user).
+
+---
+
+## State announcements
+
+```tsx
+<Pressable
+  accessibilityRole="checkbox"
+  accessibilityState={{checked: isChecked, disabled: false}}
+  accessibilityLabel="Subscribe to newsletter"
+  onPress={() => setIsChecked(c => !c)}
+>
+  <Icon name={isChecked ? 'check-square' : 'square'} />
+</Pressable>
+```
+
+`accessibilityState` communicates dynamic state: `disabled`, `selected`, `checked`, `busy`, `expanded`. VoiceOver/TalkBack announce changes automatically.
+
+```tsx
+// Loading button
+<Pressable accessibilityState={{disabled: isLoading, busy: isLoading}}>
+```
+
+---
+
+## Live regions — announcing async changes
+
+When something updates without user action (toast, error message, timer), screen readers won't notice unless told:
+
+```tsx
+<Text accessibilityLiveRegion="polite">{statusMessage}</Text>
+<Text accessibilityLiveRegion="assertive">{errorMessage}</Text>
+```
+
+- `polite` — announce when the user pauses.
+- `assertive` — interrupt to announce immediately.
+
+For programmatic announcements outside the render flow:
+
+```ts
+import {AccessibilityInfo} from 'react-native';
+AccessibilityInfo.announceForAccessibility('Order placed successfully');
+```
+
+Use sparingly — over-announcing is annoying.
+
+---
+
+## Focus management
+
+```ts
+const inputRef = useRef<TextInput>(null);
+
+// On screen mount, focus the first input
+useEffect(() => {
+  const id = setTimeout(() => {
+    if (inputRef.current) {
+      const node = findNodeHandle(inputRef.current);
+      if (node) AccessibilityInfo.setAccessibilityFocus(node);
+    }
+  }, 100);
+  return () => clearTimeout(id);
+}, []);
+```
+
+After form submit error, focus the first invalid field. After modal opens, focus the first interactive element. After modal closes, return focus to the trigger.
+
+---
+
+## Grouping — combine related elements
+
+A screen reader otherwise reads each child separately:
+
+```tsx
+// Bad — reads "Alice", "Online", "5 minutes ago" as three things
+<View>
+  <Avatar uri={...} />
+  <Text>Alice</Text>
+  <Text>Online</Text>
+  <Text>5 minutes ago</Text>
+</View>
+
+// Good — single announcement
+<View
+  accessible
+  accessibilityLabel="Alice, Online, 5 minutes ago"
+  accessibilityRole="button"
+  onAccessibilityTap={openProfile}
+>
+  <Avatar uri={...} />
+  <Text>Alice</Text>
+  <Text>Online</Text>
+  <Text>5 minutes ago</Text>
+</View>
+```
+
+`accessible` collapses children into one focusable group. `onAccessibilityTap` runs when the user double-taps that group.
+
+---
+
+## Custom actions
+
+For swipe-to-delete or other non-standard gestures, expose accessible alternatives:
+
+```tsx
+<View
+  accessible
+  accessibilityLabel="Message from Alice"
+  accessibilityActions={[
+    {name: 'delete', label: 'Delete'},
+    {name: 'reply', label: 'Reply'},
+    {name: 'archive', label: 'Archive'},
+  ]}
+  onAccessibilityAction={e => {
+    if (e.nativeEvent.actionName === 'delete') deleteMessage();
+    if (e.nativeEvent.actionName === 'reply') reply();
+    if (e.nativeEvent.actionName === 'archive') archive();
+  }}
+>
+  <MessageRow msg={msg} />
+</View>
+```
+
+VoiceOver users swipe up/down to cycle actions, double-tap to invoke. TalkBack offers a context menu.
+
+---
+
+## Dynamic type — respect text scaling
+
+iOS users can set system text up to 310% of default. Android has 100%–200%.
+
+```tsx
+<Text style={{fontSize: 16}}>Hello</Text>             // scales by default
+<Text style={{fontSize: 16}} allowFontScaling={false}>FIXED</Text>   // ignores scaling
+```
+
+**Default behavior is correct** — text scales. Don't set `allowFontScaling={false}` except for very specific cases (timer countdowns, watch faces) where layout breaks.
+
+To check user's preference:
+
+```ts
+import {PixelRatio} from 'react-native';
+const fontScale = PixelRatio.getFontScale();   // 1.0 default; >1 if user enlarges
+```
+
+Test with the largest font setting — many cards/buttons break with truncated text or overlapping content.
+
+---
+
+## Color and contrast
+
+- **WCAG AA** requires 4.5:1 contrast for body text, 3:1 for large text and UI components.
+- **Never rely on color alone** for state. Pair with icons or text.
+- **Test with grayscale mode** — the OS has a grayscale accessibility filter; toggle it and verify your app is still usable.
+
+```tsx
+<View style={{backgroundColor: error ? '#FEE2E2' : '#DCFCE7', borderLeftWidth: 4, borderLeftColor: error ? '#DC2626' : '#16A34A'}}>
+  <Icon name={error ? 'alert' : 'check'} />     {/* extra signal beyond color */}
+  <Text>{error ?? 'Saved successfully'}</Text>
+</View>
+```
+
+---
+
+## Reduce Motion and Reduce Transparency
+
+```ts
+import {AccessibilityInfo} from 'react-native';
+
+const isReduceMotionEnabled = await AccessibilityInfo.isReduceMotionEnabled();
+const isReduceTransparencyEnabled = await AccessibilityInfo.isReduceTransparencyEnabled();
+```
+
+Honor user preferences:
+
+```tsx
+const transition = isReduceMotionEnabled
+  ? {duration: 0}
+  : {damping: 15, stiffness: 150};
+
+<Animated.View entering={FadeIn.duration(isReduceMotionEnabled ? 0 : 300)} />
+```
+
+For VoiceOver users, also check:
+
+```ts
+const isScreenReaderEnabled = await AccessibilityInfo.isScreenReaderEnabled();
+
+// Listen for changes
+const sub = AccessibilityInfo.addEventListener('screenReaderChanged', enabled => {
+  // adjust behavior
+});
+```
+
+---
+
+## Headings and reading order
+
+```tsx
+<Text accessibilityRole="header">Profile</Text>
+<Text>Email: alice@example.com</Text>
+```
+
+Screen readers offer "navigate by heading" — use `accessibilityRole="header"` for section titles. Saves users from scrolling through hundreds of items.
+
+For reading order, the natural document order usually works. To override (e.g., visual layout differs from logical order), use `accessibilityElements` (iOS) — rare and platform-specific; usually a smell that the layout itself is wrong.
+
+---
+
+## Images and decorative content
+
+```tsx
+// Meaningful image — describe it
+<Image source={photo} accessibilityLabel="Sunset over the Pacific Ocean" />
+
+// Decorative image — hide from screen readers
+<Image source={divider} accessibilityElementsHidden importantForAccessibility="no" />
+
+// Icon button — describe the action, not the icon
+<Pressable accessibilityRole="button" accessibilityLabel="Settings">
+  <Icon name="gear" />     {/* no label needed; parent provides it */}
+</Pressable>
+```
+
+---
+
+## Testing for accessibility
+
+### Tools
+
+- **iOS Accessibility Inspector** — Xcode → Open Developer Tool → Accessibility Inspector. Lets you tap any element and see its labels.
+- **Android Accessibility Scanner** — install from Play Store; runs on real devices.
+- **react-native-testing-library** — query by role, by label, by hint:
+
+```ts
+import {render, screen} from '@testing-library/react-native';
+render(<Login />);
+expect(screen.getByRole('button', {name: 'Sign in'})).toBeOnTheScreen();
+expect(screen.getByLabelText('Email')).toBeOnTheScreen();
+```
+
+If you can't query by accessibility props in tests, you can't reach the element with a screen reader either. **Tests are the cheapest accessibility audit**.
+
+### Manual testing
+
+Spend 15 minutes per release navigating your app with **VoiceOver** (iOS) and **TalkBack** (Android) on. You'll catch 90% of issues before users do.
+
+---
+
+## Common anti-patterns
+
+<FeatureGrid
+  columns={2}
+  features={[
+    { icon: '🚫', title: 'Icon-only buttons without labels', description: 'A heart icon means nothing to a blind user. accessibilityLabel="Like" fixes it.' },
+    { icon: '🚫', title: 'Color-coded states', description: 'Red error / green success without icons or text. Add both.' },
+    { icon: '🚫', title: 'Custom controls without role', description: 'A Pressable used as a checkbox needs accessibilityRole="checkbox" + accessibilityState.' },
+    { icon: '🚫', title: 'Disabled font scaling globally', description: 'Breaks user preference; UI shouldn\'t hardcode text size.' },
+    { icon: '🚫', title: 'Modals without focus management', description: 'Screen reader user keeps reading the background. Trap focus inside.' },
+    { icon: '🚫', title: 'Animations without reduced-motion check', description: 'Vestibular disorders; honor isReduceMotionEnabled.' },
+  ]}
+/>
+
+---
+
+## Key takeaways
+
+<Callout kind="info" title="What to remember">
+- **Three props per component**: `accessibilityRole`, `accessibilityLabel`, optional `accessibilityHint`.
+- **`accessibilityState`** for dynamic state (checked, disabled, selected, busy).
+- **`accessibilityLiveRegion` and `AccessibilityInfo.announceForAccessibility`** for async announcements.
+- **Group related content** with `accessible` + a single label.
+- **Custom gestures need accessible alternatives** via `accessibilityActions`.
+- **Don't disable font scaling**; design for the largest size.
+- **WCAG AA contrast** + redundant signals beyond color.
+- **Honor `isReduceMotionEnabled` and `isScreenReaderEnabled`**.
+- **Test with VoiceOver / TalkBack each release**; query by role in tests.
+</Callout>
+
+## Next steps
+
+→ Continue to [Debugging & DevTools](/docs/react-native-core/debugging-devtools) for the inspectors and profilers you'll use daily.

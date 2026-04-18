@@ -1,0 +1,349 @@
+---
+sidebar_position: 7
+title: Platform APIs
+description: Deep dive into Platform module, Linking, AppState, Dimensions, Clipboard, and the JS-side surfaces of native capabilities
+---
+
+import {Callout, FeatureGrid, ComparisonCard} from '@site/src/components/Doc';
+
+# Platform APIs
+
+<div className="module-info">
+  <div className="module-info-item">
+    <div className="label">Module</div>
+    <div className="value">3 of 13</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Duration</div>
+    <div className="value">2 Days</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Difficulty</div>
+    <div className="value">Intermediate</div>
+  </div>
+</div>
+
+## The JS surfaces of the OS
+
+You don't always need to write Swift or Kotlin to talk to the OS. React Native ships built-in modules that wrap the most common platform features behind clean JS APIs: detecting iOS vs Android, opening URLs, listening to app foreground/background, reading dimensions, accessing the clipboard, vibrating, sharing.
+
+These are the daily-driver APIs every RN engineer uses.
+
+<Callout kind="tip" title="The reach order">
+1. Built-in RN module (`Platform`, `Linking`, `AppState`, ...).
+2. Expo module (`expo-localization`, `expo-clipboard`, ...).
+3. Community library.
+4. Custom native code.
+
+Stop at the highest level that satisfies your need.
+</Callout>
+
+---
+
+## Platform — detect iOS vs Android
+
+```ts
+import {Platform} from 'react-native';
+
+Platform.OS;                          // 'ios' | 'android' | 'web' | 'windows' | 'macos'
+Platform.Version;                     // iOS: '17.4', Android: 35 (number)
+Platform.isPad;                       // iOS only — true on iPad
+Platform.isTV;                        // tvOS / Android TV
+
+if (Platform.OS === 'ios') { /* ... */ }
+
+const styles = StyleSheet.create({
+  shadow: Platform.select({
+    ios: {shadowColor: '#000', shadowOpacity: 0.1, shadowRadius: 4, shadowOffset: {width: 0, height: 2}},
+    android: {elevation: 4},
+    default: {},
+  }),
+});
+```
+
+`Platform.select` is cleaner than ternaries when you have several platforms. `default` covers anything not listed.
+
+For larger differences, **prefer platform-suffixed files** (`Component.ios.tsx`, `Component.android.tsx`) — the resolver picks the right one at build time, no runtime check.
+
+---
+
+## Linking — opening URLs, deep links, mail, phone
+
+```ts
+import {Linking} from 'react-native';
+
+// Open external URLs
+await Linking.openURL('https://example.com');
+await Linking.openURL('mailto:hi@example.com?subject=Hello');
+await Linking.openURL('tel:+15551234567');
+await Linking.openURL('sms:+15551234567');
+await Linking.openURL('maps:0,0?q=Apple Park');
+
+// Settings
+await Linking.openSettings();         // open this app's settings page
+
+// Check if a URL can be handled
+const supported = await Linking.canOpenURL('myshop://product/42');
+if (supported) await Linking.openURL('myshop://product/42');
+
+// Listen for incoming deep links (app opened by URL)
+useEffect(() => {
+  Linking.getInitialURL().then(url => url && handleDeepLink(url));
+  const sub = Linking.addEventListener('url', e => handleDeepLink(e.url));
+  return () => sub.remove();
+}, []);
+```
+
+For app-internal deep linking and routing, use the linking config in React Navigation or Expo Router (covered in the navigation modules).
+
+---
+
+## AppState — foreground / background
+
+```ts
+import {AppState} from 'react-native';
+
+useEffect(() => {
+  const sub = AppState.addEventListener('change', state => {
+    // 'active' — visible & foregrounded
+    // 'inactive' — iOS transitional (multitasking, incoming call)
+    // 'background' — in app switcher / minimized
+    if (state === 'background') saveDraftToStorage();
+    if (state === 'active') syncFromServer();
+  });
+  return () => sub.remove();
+}, []);
+```
+
+Common use cases:
+
+- **Refresh data** when returning from background.
+- **Save drafts** before leaving.
+- **Reconnect WebSockets** that the OS killed.
+- **Hide sensitive content** with an overlay (security).
+
+---
+
+## Dimensions and useWindowDimensions
+
+```ts
+import {Dimensions, useWindowDimensions} from 'react-native';
+
+// Snapshot — won't update on rotation/keyboard
+const {width, height} = Dimensions.get('window');
+
+// Reactive — re-renders on change
+function Hero() {
+  const {width, height, scale, fontScale} = useWindowDimensions();
+  // scale: device pixel ratio
+  // fontScale: user's "Larger Text" accessibility setting
+}
+```
+
+**Always prefer `useWindowDimensions`** in components. The static `Dimensions.get` doesn't react to rotation, foldable unfold, split-screen, or keyboard.
+
+---
+
+## PixelRatio — for crisp images
+
+```ts
+import {PixelRatio} from 'react-native';
+
+PixelRatio.get();                     // device pixel ratio (2, 3, ...)
+PixelRatio.getFontScale();            // user's text size preference
+PixelRatio.roundToNearestPixel(7.3);  // align to whole pixels (avoids blur)
+PixelRatio.getPixelSizeForLayoutSize(100);  // dp → physical pixels (for downloading right-sized images)
+```
+
+```tsx
+const target = PixelRatio.getPixelSizeForLayoutSize(width);
+<Image source={{uri: `${baseUrl}?w=${target}`}} />
+```
+
+Save bandwidth and render time by requesting images at the actual physical resolution needed.
+
+---
+
+## Clipboard
+
+```bash
+npm install @react-native-clipboard/clipboard
+# or for Expo:
+npx expo install expo-clipboard
+```
+
+```ts
+import * as Clipboard from 'expo-clipboard';
+
+await Clipboard.setStringAsync('Hello');
+const text = await Clipboard.getStringAsync();
+const hasUrl = await Clipboard.hasUrlAsync();
+const image = await Clipboard.getImageAsync({format: 'png'});
+
+// Listen for clipboard changes (iOS only, app must be foregrounded)
+const sub = Clipboard.addClipboardListener(({contentTypes}) => {
+  if (contentTypes.includes(Clipboard.ContentType.URL)) suggestPaste();
+});
+```
+
+iOS 14+ shows a toast every time an app reads the clipboard. Read only when the user taps "Paste"; never on app start or background.
+
+---
+
+## Share
+
+```ts
+import {Share} from 'react-native';
+
+await Share.share({
+  title: 'Check this out',           // Android only
+  message: 'https://myshop.com/p/42',
+  url: 'https://myshop.com/p/42',    // iOS only — included in some targets
+});
+```
+
+For sharing files (PDFs, images), use **`expo-sharing`**:
+
+```ts
+import * as Sharing from 'expo-sharing';
+await Sharing.shareAsync(localFileUri, {dialogTitle: 'Send invoice'});
+```
+
+---
+
+## Vibration and haptics
+
+```ts
+import {Vibration} from 'react-native';
+
+Vibration.vibrate();                  // default duration
+Vibration.vibrate(100);               // ms
+Vibration.vibrate([0, 200, 100, 200]); // pattern (Android only)
+```
+
+`Vibration` is crude; for modern haptic feedback, use **`expo-haptics`**:
+
+```ts
+import * as Haptics from 'expo-haptics';
+Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+Haptics.selectionAsync();
+```
+
+Use sparingly. A buzz on success purchase = great. A buzz on every button = annoying.
+
+---
+
+## Alert
+
+```ts
+import {Alert} from 'react-native';
+
+Alert.alert(
+  'Delete account?',
+  'This cannot be undone.',
+  [
+    {text: 'Cancel', style: 'cancel'},
+    {text: 'Delete', style: 'destructive', onPress: () => deleteAccount()},
+  ],
+  {cancelable: true},
+);
+```
+
+Native iOS alerts and Android dialogs. For more design control, build a custom modal — but for irreversible actions, the system Alert is often the right choice (users recognize it as "the app means business").
+
+---
+
+## StatusBar and NavigationBar
+
+```ts
+import {StatusBar} from 'expo-status-bar';
+import * as NavigationBar from 'expo-navigation-bar';
+
+<StatusBar style="dark" backgroundColor="transparent" translucent />
+
+await NavigationBar.setBackgroundColorAsync('#00000000');  // Android nav bar
+await NavigationBar.setButtonStyleAsync('light');
+```
+
+For modern edge-to-edge layouts (Android 15 enforced), make both bars transparent and inset content with safe area paddings.
+
+---
+
+## NetInfo — network connectivity
+
+```bash
+npm install @react-native-community/netinfo
+```
+
+```ts
+import NetInfo from '@react-native-community/netinfo';
+
+const state = await NetInfo.fetch();
+state.isConnected;          // boolean
+state.type;                 // 'wifi' | 'cellular' | 'none' | ...
+state.details.cellularGeneration;  // '4g' | '5g'
+
+const unsub = NetInfo.addEventListener(s => {
+  if (!s.isConnected) showOfflineBanner();
+  else hideOfflineBanner();
+});
+```
+
+Pair with offline-first patterns: drain outbox queues when connection returns; show stale-data indicators when offline.
+
+---
+
+## Localization
+
+```bash
+npx expo install expo-localization
+```
+
+```ts
+import * as Localization from 'expo-localization';
+
+Localization.locale;                 // 'en-US'
+Localization.locales;                // ['en-US', 'es-MX']
+Localization.timezone;               // 'America/Los_Angeles'
+Localization.region;                 // 'US'
+Localization.isRTL;                  // boolean — for layout direction
+Localization.currency;               // 'USD'
+```
+
+Combine with i18next or LinguiJS for actual translations (covered in [Internationalization](/docs/native-modules/internationalization)).
+
+---
+
+## Common pitfalls
+
+<FeatureGrid
+  columns={2}
+  features={[
+    { icon: '🐛', title: 'Static Dimensions on rotation', description: 'Use useWindowDimensions hook instead.' },
+    { icon: '🐛', title: 'Reading clipboard on app start', description: 'iOS 14+ shows a toast. Read only on user paste action.' },
+    { icon: '🐛', title: 'Forgetting AppState cleanup', description: 'addEventListener returns a subscription; call .remove() in cleanup.' },
+    { icon: '🐛', title: 'Hardcoded image sizes', description: 'Use PixelRatio.getPixelSizeForLayoutSize for crisp, right-sized fetches.' },
+    { icon: '🐛', title: 'Linking.openURL without canOpenURL', description: 'Custom schemes that aren\'t installed throw. Always check first.' },
+  ]}
+/>
+
+---
+
+## Key takeaways
+
+<Callout kind="info" title="What to remember">
+- **`Platform.OS` and `Platform.select`** for runtime branching; suffix files for big divergences.
+- **`Linking`** opens URLs, mail, phone, maps, and listens for incoming deep links.
+- **`AppState`** for foreground/background transitions — refresh, save drafts, reconnect.
+- **`useWindowDimensions`** over static Dimensions; reacts to rotation and keyboard.
+- **`PixelRatio.getPixelSizeForLayoutSize`** for crisp, bandwidth-efficient images.
+- **`expo-clipboard`** with care — iOS shows a toast on read.
+- **`expo-haptics`** beats raw Vibration; use sparingly.
+- **`NetInfo`** drives offline-aware UX and outbox draining.
+- **`expo-localization`** for locale/timezone/RTL detection.
+</Callout>
+
+## Next steps
+
+→ Continue to [Accessibility](/docs/react-native-core/accessibility) — every API above has accessibility implications.

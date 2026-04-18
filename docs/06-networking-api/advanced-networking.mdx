@@ -1,0 +1,301 @@
+---
+sidebar_position: 3
+title: Advanced Networking
+description: Deep dive into WebSockets, SSE, background sync, file uploads, and the resilience patterns that keep mobile apps alive
+---
+
+import {Callout, ComparisonCard, FeatureGrid} from '@site/src/components/Doc';
+
+# Advanced Networking
+
+<div className="module-info">
+  <div className="module-info-item">
+    <div className="label">Module</div>
+    <div className="value">6 of 13</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Duration</div>
+    <div className="value">4 Days</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Difficulty</div>
+    <div className="value">Advanced</div>
+  </div>
+</div>
+
+## Beyond request/response
+
+You've mastered REST and GraphQL. You have TanStack Query. But mobile networking has dimensions request/response doesn't cover: **live updates**, **uploads that survive backgrounding**, **push notifications**, **graceful degradation** on poor networks.
+
+<Callout kind="tip" title="The network you design for">
+Don't design for your office wifi. Design for **a 3G connection on a moving train with 40% packet loss**. If your app works there, it's magical everywhere else.
+</Callout>
+
+---
+
+## Real-time: three protocols, three trade-offs
+
+<ComparisonCard
+  left={{
+    label: 'Server-Sent Events',
+    title: 'One-way streaming',
+    variant: 'neutral',
+    points: [
+      'Server pushes, client only reads',
+      'Plain HTTP — works through proxies',
+      'Auto-reconnect built in',
+      'Perfect for notifications, live prices, progress',
+      'Not available on native RN fetch — use a lib',
+    ],
+  }}
+  right={{
+    label: 'WebSockets',
+    title: 'Bidirectional streaming',
+    variant: 'new',
+    points: [
+      'Full duplex over TCP',
+      'Low latency',
+      'Best for chat, collaborative editing, multiplayer',
+      'Manual reconnect and heartbeat needed',
+      'Built into RN',
+    ],
+  }}
+/>
+
+A third option — **long polling** — is the graceful fallback when WebSockets are blocked by corporate proxies. Libraries like **socket.io** handle the fallback transparently.
+
+### WebSocket — the right way
+
+```ts title="lib/socket.ts"
+import {useAuthStore} from '@/stores/useAuthStore';
+
+export class LiveSocket {
+  private ws?: WebSocket;
+  private attempts = 0;
+  private closed = false;
+  private heartbeatId?: ReturnType<typeof setInterval>;
+  private listeners = new Set<(msg: any) => void>();
+
+  connect() {
+    this.closed = false;
+    const token = useAuthStore.getState().accessToken;
+    this.ws = new WebSocket(`wss://api.myshop.com/live?token=${token}`);
+    this.ws.onopen = () => { this.attempts = 0; this.startHeartbeat(); };
+    this.ws.onmessage = e => this.listeners.forEach(l => l(JSON.parse(e.data)));
+    this.ws.onclose = () => { this.stopHeartbeat(); if (!this.closed) this.retry(); };
+    this.ws.onerror = () => this.ws?.close();
+  }
+
+  private retry() {
+    const delay = Math.min(1000 * 2 ** this.attempts++, 30_000);
+    setTimeout(() => this.connect(), delay);
+  }
+
+  private startHeartbeat() {
+    this.heartbeatId = setInterval(() => {
+      if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify({type: 'ping'}));
+    }, 25_000); // < most proxy timeouts (30s)
+  }
+
+  private stopHeartbeat() { if (this.heartbeatId) clearInterval(this.heartbeatId); }
+
+  subscribe(fn: (msg: any) => void) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
+
+  send(msg: unknown) {
+    if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(msg));
+    // else: queue in outbox (see Offline-First module)
+  }
+
+  close() { this.closed = true; this.ws?.close(); }
+}
+```
+
+<Callout kind="warning" title="App background = socket closes">
+On iOS, the OS closes your sockets shortly after backgrounding. On Android it's similar but variable. Always reconnect on `AppState` 'active' transitions, and never assume the socket survived a background → foreground cycle.
+</Callout>
+
+---
+
+## File uploads — the part no one gets right
+
+Mobile uploads face three realities desktop doesn't:
+
+1. **The user switches apps mid-upload.** Your JS heap gets suspended.
+2. **Files are huge** — a 4K video is easily 500MB.
+3. **Networks flap** — Wi-Fi → cellular → no signal → back.
+
+### Multipart uploads from JS work, but
+
+```ts title="Small file upload — fine for <10MB"
+const form = new FormData();
+form.append('file', {uri: localUri, name: 'photo.jpg', type: 'image/jpeg'} as any);
+form.append('caption', 'Vacation');
+
+await fetch('/api/photos', {method: 'POST', body: form, headers: {Authorization: token}});
+```
+
+For small files this is fine. For larger files or uploads that need to survive backgrounding, you need a **native background upload**.
+
+### Background uploads with expo-file-system
+
+```ts
+import * as FileSystem from 'expo-file-system';
+
+const task = FileSystem.createUploadTask(
+  'https://api.myshop.com/videos',
+  localUri,
+  {
+    httpMethod: 'POST',
+    uploadType: FileSystem.FileSystemUploadType.BINARY_CONTENT,
+    headers: {Authorization: `Bearer ${token}`},
+  },
+  progress => {
+    const pct = progress.totalBytesSent / progress.totalBytesExpectedToSend;
+    // update UI
+  },
+);
+
+const result = await task.uploadAsync();
+```
+
+For truly background-resilient uploads (survive app death), use **`expo-background-task`** or **`react-native-background-upload`** which schedule with iOS URLSession and Android WorkManager.
+
+### Chunked / resumable uploads
+
+For very large files, chunked uploads with protocols like **tus** or **S3 multipart** let you resume from the last confirmed chunk after a failure. Libraries: `tus-js-client`.
+
+---
+
+## Download management
+
+`expo-file-system.downloadAsync` handles basic downloads. For progress, resumability, and background continuation:
+
+```ts
+const download = FileSystem.createDownloadResumable(
+  'https://cdn.example.com/video.mp4',
+  FileSystem.documentDirectory + 'video.mp4',
+  {},
+  progress => updateUI(progress.totalBytesWritten / progress.totalBytesExpectedToWrite),
+);
+
+const {uri} = await download.downloadAsync();
+
+// On background/kill, persist download.savable() JSON; on next launch:
+const resumed = new FileSystem.DownloadResumable(url, path, options, callback, savable);
+await resumed.resumeAsync();
+```
+
+---
+
+## Background sync
+
+Android's WorkManager and iOS's BGTaskScheduler let you run code when the app isn't foregrounded. Use for:
+
+- **Uploading queued content** when wifi becomes available.
+- **Periodic data refresh** (news feed, inbox) so the app opens with fresh content.
+- **Analytics flushing** without tying up the foreground thread.
+
+```ts title="expo-background-task (Expo SDK 52+)"
+import * as BackgroundTask from 'expo-background-task';
+
+BackgroundTask.defineTask('SYNC_OUTBOX', async () => {
+  try {
+    await drainOutbox();
+    return BackgroundTask.BackgroundTaskResult.Success;
+  } catch {
+    return BackgroundTask.BackgroundTaskResult.Failed;
+  }
+});
+
+await BackgroundTask.registerTaskAsync('SYNC_OUTBOX', {minimumInterval: 15 * 60}); // min 15 min
+```
+
+<Callout kind="warning" title="Background is a hint, not a guarantee">
+iOS gives you **maybe** a few minutes every few hours, subject to the OS's scoring. Android is more flexible with WorkManager. Design your sync so that running it "sometime today" is good enough; never block UX on it.
+</Callout>
+
+---
+
+## Resilience patterns
+
+### Circuit breaker
+
+When a backend is flapping, hammering it makes things worse. A circuit breaker opens after N consecutive failures and returns cached data (or errors fast) until a cooldown passes.
+
+```ts
+class Breaker {
+  private failures = 0;
+  private openUntil = 0;
+  constructor(private threshold = 5, private cooldown = 30_000) {}
+
+  async call<T>(fn: () => Promise<T>): Promise<T> {
+    if (Date.now() < this.openUntil) throw new Error('circuit open');
+    try {
+      const r = await fn();
+      this.failures = 0;
+      return r;
+    } catch (e) {
+      if (++this.failures >= this.threshold) {
+        this.openUntil = Date.now() + this.cooldown;
+      }
+      throw e;
+    }
+  }
+}
+```
+
+### Timeout every request
+
+Never send a request without a timeout. Mobile networks that hang "forever" are more common than outright failures.
+
+```ts
+axios.create({timeout: 15_000});  // always set one
+```
+
+### Jittered backoff
+
+Deterministic `2^n * 1000` retries from all your offline users cause a thundering herd when the network returns. Add jitter:
+
+```ts
+const delay = Math.min(1000 * 2 ** attempt, 30_000) * (0.5 + Math.random());
+```
+
+---
+
+## Certificate pinning — for high-security apps
+
+Banking, health, and enterprise apps should pin certificates to prevent MITM even if a CA is compromised. In RN this is done natively:
+
+- **iOS** — `NSAppTransportSecurity` + TrustKit or custom URLSessionDelegate.
+- **Android** — Network Security Config XML with `<pin-set>`.
+- **Libraries** — `react-native-ssl-pinning`, `react-native-cert-pinner`.
+
+Pins must be **rotated before expiry** via OTA update, or the app breaks when the pinned cert retires. A classic foot-gun.
+
+---
+
+## Compression and content negotiation
+
+Most RN fetch stacks don't send `Accept-Encoding: gzip, deflate` by default on all platforms. Verify, or add it explicitly — backends often serve responses 5–10× smaller over gzip/brotli.
+
+```ts
+axios.create({headers: {'Accept-Encoding': 'gzip, deflate, br'}});
+```
+
+---
+
+## Key takeaways
+
+<Callout kind="info" title="What to remember">
+- **Design for bad networks.** Timeouts, retries with jitter, and circuit breakers are table stakes.
+- **WebSocket** needs heartbeat + reconnect + AppState awareness. Sockets do NOT survive backgrounding.
+- **Small uploads via FormData**; large or background-surviving uploads via native background upload libs.
+- **Resumable downloads** with `DownloadResumable` + persisted savable for kill-safe resume.
+- **Background sync is a hint**, not a guarantee — never depend on it for critical flows.
+- **Certificate pinning** for high-security apps; rotate pins via OTA before expiry.
+- **Verify gzip/brotli** is negotiated — 5–10× payload reduction for free.
+</Callout>
+
+## Next steps
+
+→ Revisit [REST & GraphQL](/docs/networking-api/rest-graphql) for the foundations or [Offline-First](/docs/networking-api/offline-first) for persistence patterns that pair with these techniques.

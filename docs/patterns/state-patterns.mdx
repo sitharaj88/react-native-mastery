@@ -1,0 +1,417 @@
+---
+sidebar_position: 3
+title: State Patterns
+description: Deep dive into state management patterns - server vs UI state, finite state machines, optimistic updates, derived state, single-flight refresh
+---
+
+import {Callout, FeatureGrid, ComparisonCard} from '@site/src/components/Doc';
+
+# State Patterns
+
+## State is the hardest part
+
+Performance is mostly state shape. Bugs are mostly state shape. Onboarding pain is mostly state shape. Get the patterns right and the rest of the app gets simpler.
+
+<Callout kind="tip" title="The five patterns to master">
+**Server vs UI state separation**, **finite state machines**, **optimistic updates with reconciliation**, **derived state**, **single-flight refresh**. They cover 90% of state-shape decisions.
+</Callout>
+
+---
+
+## 1. Server vs UI state — the most important split
+
+A persistent confusion: "I'm putting my fetched users into Redux/Zustand, why is it so painful?"
+
+Because **server state is fundamentally different from UI state**:
+
+<ComparisonCard
+  left={{
+    label: 'UI state',
+    title: 'You own it',
+    variant: 'neutral',
+    points: [
+      'Modal open, drawer expanded, current tab',
+      'Form inputs (until submitted)',
+      'Selection, filters, sort order',
+      'Lives only on this device',
+      'Synchronous, instant updates',
+      'Use Zustand, Jotai, or local useState',
+    ],
+  }}
+  right={{
+    label: 'Server state',
+    title: 'You cache it',
+    variant: 'new',
+    points: [
+      'Lists of users, products, orders',
+      'Profile data, settings stored remotely',
+      'Anything where the server is source of truth',
+      'Has a freshness lifetime',
+      'Asynchronous, can be stale or invalid',
+      'Use TanStack Query, SWR, Apollo',
+    ],
+  }}
+/>
+
+Storing server data in a UI store forces you to manually handle: loading states, error states, refetching, invalidation, deduplication, retries, polling, optimistic updates, garbage collection. **TanStack Query already does all of this**.
+
+Rule: server data goes in TanStack Query. Everything else goes in Zustand/Jotai/useState.
+
+---
+
+## 2. Finite state machines
+
+When state has many transitions and rules, model it as a state machine:
+
+```ts
+type FetchState<T> =
+  | {status: 'idle'}
+  | {status: 'loading'}
+  | {status: 'success'; data: T}
+  | {status: 'error'; error: Error};
+
+function FetchView({state}: {state: FetchState<User>}) {
+  switch (state.status) {
+    case 'idle':    return <Idle />;
+    case 'loading': return <Spinner />;
+    case 'success': return <Profile user={state.data} />;
+    case 'error':   return <ErrorView error={state.error} />;
+  }
+}
+```
+
+The discriminated union enforces: in `loading` you can't access `data`. In `success`, `data` is guaranteed defined. **Impossible states become impossible**.
+
+For complex flows (multi-step forms, video player, payment), use **XState**:
+
+```ts
+import {createMachine} from 'xstate';
+
+const checkoutMachine = createMachine({
+  initial: 'cart',
+  states: {
+    cart:     {on: {NEXT: 'shipping'}},
+    shipping: {on: {NEXT: 'payment', BACK: 'cart'}},
+    payment:  {on: {NEXT: 'review',  BACK: 'shipping'}},
+    review:   {on: {SUBMIT: 'placing', BACK: 'payment'}},
+    placing:  {on: {SUCCESS: 'done', FAILURE: 'review'}},
+    done:     {type: 'final'},
+  },
+});
+```
+
+XState gives you visualizers, time-travel, and statically typed transitions. Worth it for genuinely complex flows.
+
+For simpler flows, plain TypeScript discriminated unions plus a reducer beat XState's overhead.
+
+---
+
+## 3. Optimistic updates with reconciliation
+
+User taps "Like" — the UI should update **immediately**, before the server responds.
+
+```tsx
+const queryClient = useQueryClient();
+
+const mutation = useMutation({
+  mutationFn: (postId: string) => api.likePost(postId),
+  onMutate: async postId => {
+    await queryClient.cancelQueries({queryKey: ['post', postId]});
+    const prev = queryClient.getQueryData<Post>(['post', postId]);
+    queryClient.setQueryData<Post>(['post', postId], old => ({
+      ...old!,
+      likes: old!.likes + 1,
+      likedByMe: true,
+    }));
+    return {prev};
+  },
+  onError: (err, postId, ctx) => {
+    queryClient.setQueryData(['post', postId], ctx?.prev);   // rollback
+  },
+  onSettled: postId => {
+    queryClient.invalidateQueries({queryKey: ['post', postId]});  // reconcile
+  },
+});
+```
+
+Three-step pattern:
+
+1. **Optimistically update** the cache (UI reflects intent immediately).
+2. **On error**, rollback to the snapshot.
+3. **On settled**, invalidate to fetch the real state.
+
+For lists, the snapshot/rollback applies to the list cache too. For deeply nested data, use immer-style helpers.
+
+---
+
+## 4. Derived state — never duplicate
+
+```tsx
+// Bad — duplicated, will drift
+const [items, setItems] = useState([]);
+const [count, setCount] = useState(0);
+const [total, setTotal] = useState(0);
+
+function addItem(item) {
+  setItems([...items, item]);
+  setCount(count + 1);            // can desync
+  setTotal(total + item.price);
+}
+
+// Good — single source of truth, derive the rest
+const [items, setItems] = useState<Item[]>([]);
+const count = items.length;
+const total = items.reduce((sum, i) => sum + i.price, 0);
+```
+
+The rule: **if X can be computed from Y, store Y, derive X**. Multiple sources of truth always desync eventually.
+
+For expensive derivations:
+
+```ts
+const total = useMemo(() => items.reduce((s, i) => s + i.price, 0), [items]);
+```
+
+For Zustand:
+
+```ts
+const useCart = create<CartState>(set => ({
+  items: [],
+  addItem: item => set(s => ({items: [...s.items, item]})),
+}));
+
+// Derived selector — recomputed when used
+const useCartCount = () => useCart(s => s.items.length);
+const useCartTotal = () => useCart(s => s.items.reduce((sum, i) => sum + i.price, 0));
+```
+
+Zustand re-runs the selector only when its dependencies change. Cheap derived state.
+
+---
+
+## 5. Single-flight refresh
+
+User taps refresh 5 times in 200ms. Naively, you fire 5 requests. Single-flight collapses them to one:
+
+```ts
+let inflight: Promise<Data> | null = null;
+
+async function refresh(): Promise<Data> {
+  if (inflight) return inflight;
+  inflight = (async () => {
+    try { return await api.fetch(); }
+    finally { inflight = null; }
+  })();
+  return inflight;
+}
+```
+
+TanStack Query does this automatically per `queryKey`. If you trigger `refetch()` while one is in flight, the second call returns the same promise.
+
+For mutations triggered by buttons, **disable while pending**:
+
+```tsx
+<Button onPress={mutate} disabled={isPending}>
+  {isPending ? 'Submitting...' : 'Submit'}
+</Button>
+```
+
+---
+
+## 6. State colocation
+
+Push state as low in the tree as possible:
+
+```tsx
+// Bad — global state for a local concern
+const useGlobalStore = create(() => ({modalOpen: false}));
+
+// Good — local
+function MyScreen() {
+  const [modalOpen, setModalOpen] = useState(false);
+  // ...
+}
+```
+
+The rule: **lift state only as high as the lowest common ancestor of its consumers**. Global state for everything is the same anti-pattern as global variables.
+
+---
+
+## 7. Reducer for related state
+
+When multiple state values change together, useReducer beats multiple useStates:
+
+```ts
+type State =
+  | {status: 'idle'}
+  | {status: 'loading'; cancellable: AbortController}
+  | {status: 'success'; data: User}
+  | {status: 'error'; error: Error; canRetry: boolean};
+
+type Action =
+  | {type: 'fetch_start'; controller: AbortController}
+  | {type: 'fetch_success'; data: User}
+  | {type: 'fetch_error'; error: Error}
+  | {type: 'reset'};
+
+function reducer(state: State, action: Action): State {
+  switch (action.type) {
+    case 'fetch_start':   return {status: 'loading', cancellable: action.controller};
+    case 'fetch_success': return {status: 'success', data: action.data};
+    case 'fetch_error':   return {status: 'error', error: action.error, canRetry: true};
+    case 'reset':         return {status: 'idle'};
+    default: const _: never = action; return state;
+  }
+}
+```
+
+The reducer is a state machine. Transitions are explicit. New states can't accidentally combine impossible properties.
+
+---
+
+## 8. Persisting selectively
+
+Persist what's truly state; never transient.
+
+```ts
+const useStore = create(
+  persist(
+    set => ({
+      user: null,
+      cart: [],
+      isLoading: false,           // ← transient
+      modalOpen: false,           // ← transient
+    }),
+    {
+      name: 'app',
+      partialize: state => ({
+        user: state.user,
+        cart: state.cart,
+        // omit isLoading, modalOpen
+      }),
+    },
+  ),
+);
+```
+
+Persisting transient state means the user reopens the app to a stale loading spinner or a leftover modal. Always `partialize`.
+
+---
+
+## 9. Versioned state — survive shape changes
+
+Today's `user` shape becomes tomorrow's `user` with new fields. Existing installs have the old shape on disk. Migration is mandatory:
+
+```ts
+persist(set => ({user: null}), {
+  name: 'auth',
+  version: 2,
+  migrate: (persisted: any, fromVersion: number) => {
+    if (fromVersion < 2 && persisted?.user) {
+      persisted.user.preferences ??= {};   // add new field with default
+    }
+    return persisted;
+  },
+});
+```
+
+Bump `version` whenever the shape changes; provide migrations. Without this, app updates crash on existing installs.
+
+---
+
+## 10. Query invalidation — the right granularity
+
+```ts
+// Too broad — refetches everything
+queryClient.invalidateQueries();
+
+// Just right — refetch what changed
+queryClient.invalidateQueries({queryKey: ['order', orderId]});
+queryClient.invalidateQueries({queryKey: ['orders', userId]});
+queryClient.invalidateQueries({queryKey: ['cart']});
+```
+
+Hierarchical query keys make this clean:
+
+```ts
+['orders']                          // all orders
+['orders', userId]                  // a user's orders
+['orders', userId, {status: 'paid'}] // filtered subset
+['order', orderId]                  // single order
+```
+
+`invalidateQueries({queryKey: ['orders']})` invalidates everything under it. Targeted to the right node, you refetch only what's stale.
+
+---
+
+## 11. Push events vs pull-to-refresh
+
+Two ways to keep server state fresh:
+
+- **Pull** — refetch on focus, on a timer, on user gesture (TanStack Query's `refetchOnWindowFocus`, polling).
+- **Push** — server pushes via WebSocket / SSE / FCM, you invalidate the affected query.
+
+```ts
+useEffect(() => {
+  const sub = realtimeOrders.subscribe(orderId => {
+    queryClient.invalidateQueries({queryKey: ['order', orderId]});
+  });
+  return () => sub.unsubscribe();
+}, []);
+```
+
+Pull is simpler and good enough for most data. Push is essential for chat, presence, live cursors. Hybrid is common.
+
+---
+
+## Anti-patterns
+
+<FeatureGrid
+  columns={2}
+  features={[
+    { icon: '🚩', title: 'Server data in Redux', description: 'Reinventing TanStack Query badly. Move it.' },
+    { icon: '🚩', title: 'Storing derived values', description: 'Multiple sources of truth always desync.' },
+    { icon: '🚩', title: 'Global state for local concerns', description: 'A modal\'s open state doesn\'t need a Zustand slice.' },
+    { icon: '🚩', title: 'Boolean explosion', description: 'isLoading + isError + isEmpty + hasData = 16 combos. Use a discriminated union.' },
+    { icon: '🚩', title: 'Persisting transient state', description: 'Spinner survives across launches; users freak out.' },
+    { icon: '🚩', title: 'No optimistic update on hot actions', description: 'Like/follow/star buttons feel laggy without one.' },
+  ]}
+/>
+
+---
+
+## Combining the patterns — a real flow
+
+User taps "Add to cart":
+
+1. **Optimistic update** — cart slice in Zustand updates immediately.
+2. **Mutation fires** — TanStack Query mutation calls API.
+3. **On success** — cart cache invalidated; refetch confirms server state.
+4. **On error** — rollback the optimistic update; show toast.
+5. **Derived state** (cart count badge) recomputes automatically.
+6. **Single-flight** — multiple rapid taps deduplicate.
+7. **Persistence** — cart contents persisted to MMKV (selectively, no transient state).
+
+Six patterns composed in one user action. Each is small; together they make the interaction feel instantaneous and bulletproof.
+
+---
+
+## Key takeaways
+
+<Callout kind="info" title="What to remember">
+- **Server state ≠ UI state** — TanStack Query for one, Zustand/Jotai for the other.
+- **Discriminated unions** model fetch/loading/error states; impossible states become impossible.
+- **State machines (XState)** for genuinely complex flows.
+- **Optimistic updates** on hot interactions (likes, follows, cart).
+- **Derive, don't duplicate** — single source of truth.
+- **Single-flight refresh** prevents request storms.
+- **Colocate state** at the lowest common ancestor.
+- **useReducer** for related state that changes together.
+- **`partialize` + version + migrate** for safe persistence.
+- **Hierarchical query keys** for surgical invalidation.
+- **Push (realtime) + pull (refetch)** is the modern hybrid.
+</Callout>
+
+## Next steps
+
+→ You've completed the deep-dive curriculum. Return to [Architecture Overview](/docs/architecture/overview) to revisit the big picture, or pick the [Popular Libraries](/docs/ecosystem/popular-libraries) page to plan your real project's stack.

@@ -1,0 +1,319 @@
+---
+sidebar_position: 4
+title: Emerging Trends
+description: Deep dive into where React Native is going - New Arch defaults, React Compiler, Skia UI, visionOS, RSC, on-device AI, and 2026 ecosystem shifts
+---
+
+import {Callout, FeatureGrid, ComparisonCard} from '@site/src/components/Doc';
+
+# Emerging Trends
+
+<div className="module-info">
+  <div className="module-info-item">
+    <div className="label">Module</div>
+    <div className="value">13 of 13</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Duration</div>
+    <div className="value">1 Day</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Difficulty</div>
+    <div className="value">Advanced</div>
+  </div>
+</div>
+
+## The shifts that matter in 2026
+
+React Native is in the middle of three concurrent platform transitions: **the New Architecture is now the default**, **the React Compiler is stabilizing**, and **the runtime is getting more capable** (Skia, Reanimated worklets, JSI). Every team will be touched by these in the next 12 months.
+
+<Callout kind="tip" title="The signal in the noise">
+Most "new" things in any year are noise. The signals worth tracking: **architectural changes that reset performance ceilings**, **DX shifts that reduce code by 30%+**, and **platform expansions that open new device classes** (visionOS, foldables). Everything else is a tool swap.
+</Callout>
+
+---
+
+## 1. The New Architecture is now the default
+
+As of React Native 0.76+, the New Architecture (Fabric renderer + TurboModules + JSI + codegen) is **the default for new apps**. The legacy bridge is officially deprecated and slated for removal.
+
+What changes for app developers:
+
+<FeatureGrid
+  columns={2}
+  features={[
+    { icon: '⚡', title: 'Synchronous native calls', description: 'No more bridge serialization. Native modules called from JS without batching.' },
+    { icon: '🎨', title: 'Concurrent rendering everywhere', description: 'Fabric supports concurrent React features (Suspense, transitions) on native views.' },
+    { icon: '🔁', title: 'Type-safe modules via codegen', description: 'Specs in TypeScript; codegen generates platform-specific glue. No more manual native typing.' },
+    { icon: '⚙️', title: 'Compatibility shims for old libs', description: 'Interop layer keeps legacy native modules working — but slower and at risk of removal.' },
+  ]}
+/>
+
+If you're on RN 0.74 or older, **plan a New Arch migration in 2026**. Most pure-JS code works unchanged; native modules need updates (or shimmed).
+
+---
+
+## 2. The React Compiler stabilizes
+
+React Compiler (formerly "React Forget") auto-memoizes function components and hooks. With it:
+
+- Most `useMemo` and `useCallback` calls become unnecessary.
+- `React.memo` wraps stop being a perf trick and become rare.
+- "Forgot a dep array" stops being a category of bug.
+
+```bash
+npm install babel-plugin-react-compiler eslint-plugin-react-compiler
+```
+
+```js title="babel.config.js"
+plugins: [['babel-plugin-react-compiler', {target: '19'}]]
+```
+
+The ESLint plugin enforces the [Rules of React](https://react.dev/reference/rules) — the prerequisite for safe auto-memoization. Adopt incrementally; the compiler skips files it can't safely transform.
+
+Net effect: **less ceremony around memoization**, **fewer perf bugs**, **faster onboarding for junior devs** who don't yet have memo intuition.
+
+---
+
+## 3. Skia and the UI thread
+
+**React Native Skia** + **React Native Reanimated worklets** push complex UI work off the JS thread:
+
+- Skia draws to a GPU-backed canvas at 120fps without touching JS per frame.
+- Reanimated runs animation logic in a worklet on the UI thread; JS thread stays free for renders.
+
+```tsx
+import {Canvas, Circle} from '@shopify/react-native-skia';
+import Animated, {useSharedValue, withSpring} from 'react-native-reanimated';
+
+const x = useSharedValue(100);
+return <Canvas><Circle cx={x} cy={100} r={20} color="indigo" /></Canvas>;
+```
+
+Use cases that just became feasible:
+
+- 60fps charts on huge datasets.
+- Live drawing apps with brush physics.
+- Custom video filters (with Vision Camera + Skia frame processors).
+- Game-like UI (Pokémon Sleep, scientific visualization).
+
+The mobile UI quality ceiling has moved up substantially. A subset of apps that previously required Flutter or native are now competitive in RN.
+
+---
+
+## 4. visionOS and Apple Vision Pro
+
+Apple Vision Pro launched in 2024; the ecosystem matured through 2025–26. React Native for visionOS (community-maintained but Meta-supported) lets you ship the same RN codebase to spatial computing with platform-specific UI tweaks.
+
+```ts
+if (Platform.OS === 'visionos') {
+  // 3D layouts, hover affordances, gaze + pinch interactions
+}
+```
+
+Adoption is still niche — Vision Pro install base is small. But for apps where spatial computing matters (medical imaging, architecture, design review, immersive entertainment), this is now a viable path without learning RealityKit.
+
+---
+
+## 5. React Server Components on mobile (experimental)
+
+Expo Router added experimental RSC support in 2025. The promise:
+
+- **Less JS shipped to the device** — components render on the server and send their output.
+- **Direct database access in components** — no API layer needed for read-mostly screens.
+- **Cache locality** — server colocates with data; mobile pulls smaller payloads.
+
+```tsx title="app/products/[id].tsx (RSC)"
+async function ProductScreen({id}: {id: string}) {
+  const product = await db.product.findUnique({where: {id}});  // runs on server
+  return <ProductDetail product={product} />;
+}
+```
+
+This is **experimental** as of early 2026; not production-ready. Track Expo Router release notes; it could redefine how mobile apps fetch data within 12 months.
+
+---
+
+## 6. On-device AI
+
+Two practical paths emerged:
+
+### CoreML / ML Kit
+
+Run ML models on the device (no server, no network):
+
+```ts
+import * as MLKit from 'react-native-mlkit';
+const text = await MLKit.recognizeText(imageUri);   // OCR on device
+const labels = await MLKit.labelImage(imageUri);    // image classification
+```
+
+Works for OCR, translation, image classification, face detection, barcode scanning, smart replies.
+
+### Llama.rn / executorch
+
+Small LLMs (Llama 3.2 1B, Phi-3-mini) running entirely on-device:
+
+```bash
+npm install llama.rn
+```
+
+```ts
+const completion = await llama.completion({prompt, max_tokens: 100});
+```
+
+Use cases: smart compose, on-device summarization, voice command parsing — all without sending data to a server. Privacy-by-default.
+
+The ceiling rises with each iPhone generation; 2026 phones run 7B-class models reasonably for many tasks.
+
+---
+
+## 7. Tooling consolidation
+
+The early-2020s plugin sprawl is consolidating:
+
+<ComparisonCard
+  left={{
+    label: 'Then (2022)',
+    title: 'Plugin sprawl',
+    variant: 'old',
+    points: [
+      '5+ navigation libraries',
+      '4+ state managers per project',
+      'Flipper + Reactotron + Chrome debugger',
+      'Yarn 1, npm, pnpm — pick a religion',
+      'Babel + Webpack + Metro all separate',
+    ],
+  }}
+  right={{
+    label: 'Now (2026)',
+    title: 'Convergence',
+    variant: 'new',
+    points: [
+      'React Navigation or Expo Router — most teams use both',
+      'Zustand + TanStack Query + Jotai is the dominant pattern',
+      'React Native DevTools is the unified inspector',
+      'pnpm or Yarn 4 (Bun catching up)',
+      'Metro + ESM + TypeScript-aware Babel pipeline',
+    ],
+  }}
+/>
+
+Decisions that previously needed a comparison-shopping spreadsheet now have obvious defaults. **Use the boring stack.**
+
+---
+
+## 8. Web parity via React Native Web
+
+React Native Web is no longer a curiosity; it powers production at Twitter, Discord, Pinterest, Coinbase. With **Expo + Expo Router + RNW**, the same codebase ships to iOS, Android, and web with one router and one component library.
+
+Limitations remain (large native libs without web fallbacks, deep platform features), but the share-of-code for typical apps is now **80–95%**.
+
+This is a structural advantage: a 4-engineer mobile team can also own the web app.
+
+---
+
+## 9. Edge-to-edge & dynamic UI
+
+Android 15 made edge-to-edge mandatory. iOS Dynamic Island and live activities became first-class. Designers now expect:
+
+- Full-bleed screens with safe-area-aware insets.
+- Dynamic Island + Live Activities on iOS for ongoing tasks (timer, delivery tracking, ride).
+- Android persistent notifications with media controls and dynamic content.
+
+```ts
+import * as LiveActivities from 'expo-live-activities';   // community plugin
+await LiveActivities.start({
+  type: 'delivery',
+  state: {eta: '12 min', status: 'In transit'},
+});
+```
+
+Apps that surface their state into these system surfaces feel native; ones that don't feel dated.
+
+---
+
+## 10. Privacy as a first-class concern
+
+Apple's Privacy Manifests (iOS 17+) require declaring every SDK's data use. EU's Digital Markets Act + EAA (2025) added compliance requirements. GDPR/CCPA enforcement keeps tightening.
+
+What this means in practice:
+
+- **Audit your SDKs** — every analytics/crash/ad SDK has a manifest you must include or generate.
+- **Build consent flows** — explicit opt-in for analytics; honor opt-outs end-to-end.
+- **Hash PII in logs** — never log raw emails/phones.
+- **Default to on-device** — reduces compliance surface significantly.
+
+Privacy-as-a-feature is also a marketing edge. The "we don't send your data anywhere" pitch resonates more than ever.
+
+---
+
+## 11. Build and CI evolution
+
+- **EAS Build** dominates Expo apps; **GitHub Actions + Fastlane** dominates bare RN.
+- **Maestro** beating Detox for E2E in many teams (faster, easier YAML flows).
+- **Bun** as an alternative to Node for tooling — faster but ecosystem still catching up for RN.
+- **Turbo / Nx** for monorepos — most cross-platform teams now monorepo by default.
+
+```yaml title="maestro/login.yaml"
+appId: com.myapp
+---
+- launchApp
+- tapOn: "Sign in"
+- inputText: "test@example.com"
+- tapOn: "Continue"
+- assertVisible: "Welcome"
+```
+
+Maestro tests in YAML, run cross-platform, and live next to the code they test. Adoption growing fast.
+
+---
+
+## What to learn next year
+
+If you have one weekend per month for the year:
+
+<FeatureGrid
+  columns={2}
+  features={[
+    { icon: '📚', title: 'React Compiler + Rules of React', description: 'Adopt; refactor any component with rule violations.' },
+    { icon: '📚', title: 'Skia + Reanimated worklets', description: 'Build one chart or animation that pushes to UI thread.' },
+    { icon: '📚', title: 'EAS Update + staged rollouts', description: 'OTA discipline with kill switches.' },
+    { icon: '📚', title: 'On-device ML basics', description: 'Ship one feature using ML Kit or a small Llama model.' },
+    { icon: '📚', title: 'Expo Router + RNW for the same codebase', description: 'Ship one feature to web from your RN app.' },
+    { icon: '📚', title: 'Maestro E2E', description: 'Replace 5 manual QA steps with a YAML flow.' },
+  ]}
+/>
+
+---
+
+## What to ignore
+
+- **Hype frameworks** with under 10k weekly npm downloads claiming to "kill" RN.
+- **State management du jour** — Zustand/TanStack Query/Jotai cover 95% of needs.
+- **CSS-in-RN debates** — pick StyleSheet, NativeWind, or Tamagui and move on.
+- **Anything requiring you to rewrite working code** without a measured benefit.
+
+The "boring" stack lets you ship features. The novelty stack lets you give conference talks.
+
+---
+
+## Key takeaways
+
+<Callout kind="info" title="What to remember">
+- **New Architecture is the default** — plan migration if on 0.74 or older.
+- **React Compiler** removes most manual memoization — adopt + enforce Rules of React.
+- **Skia + Reanimated worklets** raise the UI quality ceiling significantly.
+- **visionOS and Vision Pro** are niche but viable from the same codebase.
+- **RSC on mobile** is experimental; track Expo Router updates.
+- **On-device ML** (CoreML, Llama.rn) is now practical — privacy + offline win.
+- **Tooling has consolidated** — use the boring stack.
+- **RNW + Expo Router** make 80–95% web reuse achievable.
+- **Edge-to-edge, Live Activities** are baseline expectations now.
+- **Privacy manifests + consent flows** are mandatory, not optional.
+- **Maestro** is the new E2E default for many teams.
+</Callout>
+
+## Next steps
+
+→ Return to [Architecture — Clean Architecture](/docs/architecture/clean-architecture) and audit your current app against these trends. Pick one to adopt next sprint.

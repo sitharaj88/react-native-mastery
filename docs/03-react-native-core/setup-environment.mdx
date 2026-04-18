@@ -1,0 +1,337 @@
+---
+sidebar_position: 1
+title: Setup & Environment
+description: Deep dive into setting up React Native development - Expo vs bare, Node, watchman, Xcode, Android Studio, and a healthy day-1 workflow
+---
+
+import {Callout, FeatureGrid, ComparisonCard} from '@site/src/components/Doc';
+
+# Setup & Environment
+
+<div className="module-info">
+  <div className="module-info-item">
+    <div className="label">Module</div>
+    <div className="value">3 of 13</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Duration</div>
+    <div className="value">1 Day</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Difficulty</div>
+    <div className="value">Beginner</div>
+  </div>
+</div>
+
+## Choose your starting point first
+
+Before installing anything, decide: **Expo or bare React Native?** This is the single most consequential setup decision and it shapes everything from build times to app store releases.
+
+<Callout kind="tip" title="Default to Expo in 2026">
+For 95% of new apps, Expo with the dev client (Continuous Native Generation, EAS Build, EAS Update) is faster, more reliable, and gives full access to native code when you need it. Reach for bare RN only if you're integrating into an existing native app or need a feature CNG doesn't support.
+</Callout>
+
+---
+
+## Expo vs bare RN — the honest comparison
+
+<ComparisonCard
+  left={{
+    label: 'Bare React Native',
+    title: 'Full native control',
+    variant: 'neutral',
+    points: [
+      'Hand-managed Xcode project + Android Studio project',
+      'Local Pod install, Gradle sync on every native change',
+      'You own the upgrade pain (RN upgrades touch native files)',
+      'Best for embedding RN inside an existing native app',
+      'Best when no Expo module exists for your need',
+    ],
+  }}
+  right={{
+    label: 'Expo (CNG + dev client)',
+    title: 'Continuous Native Generation',
+    variant: 'new',
+    points: [
+      'app.json/app.config.ts is the source of truth',
+      'Native projects regenerated on every build',
+      'EAS Build handles iOS signing, Android keystore, builds in cloud',
+      'Full access to native code via expo-modules + config plugins',
+      'OTA updates via EAS Update; no store re-submission for JS fixes',
+    ],
+  }}
+/>
+
+---
+
+## Prerequisites — what to install once
+
+<FeatureGrid
+  columns={3}
+  features={[
+    { icon: '⬢', title: 'Node 20+ LTS', description: 'Use nvm or fnm; never use the system Node. Many CLIs need ESM + corepack.' },
+    { icon: '🐈', title: 'Watchman (macOS/Linux)', description: 'Filesystem watcher Metro relies on. brew install watchman.' },
+    { icon: '🐙', title: 'Git', description: 'Required by everything. Make sure git config user.name and user.email are set.' },
+    { icon: '📦', title: 'pnpm or Yarn', description: 'pnpm is fast and strict; Yarn is the historical default. Either works; use one consistently.' },
+    { icon: '🍎', title: 'Xcode + CLT (macOS)', description: 'Latest Xcode from App Store, then xcode-select --install for command-line tools.' },
+    { icon: '🤖', title: 'Android Studio', description: 'Install JDK 17 (Eclipse Temurin), set ANDROID_HOME and PATH, accept all SDK licenses.' },
+  ]}
+/>
+
+```bash
+# macOS quick install
+brew install node watchman git
+brew install --cask android-studio
+xcode-select --install
+sudo gem install cocoapods
+```
+
+---
+
+## The first project — Expo
+
+```bash
+npx create-expo-app@latest my-app
+cd my-app
+npx expo install expo-dev-client     # for custom native modules
+npx expo run:ios                     # builds + opens iOS simulator
+npx expo run:android                 # builds + opens Android emulator
+```
+
+`expo run:*` builds a **dev client** (your app + the development tooling) and installs it on the simulator. This is the modern "Expo Go on steroids" workflow — full custom native code, full Expo SDK.
+
+For pure JS work without native changes, a quick start:
+
+```bash
+npx expo start
+# scan QR with Expo Go app or press i / a for simulators
+```
+
+---
+
+## The first project — Bare RN
+
+```bash
+npx @react-native-community/cli@latest init MyApp
+cd MyApp
+npx pod-install              # iOS native deps
+npm run ios                  # build + open simulator
+npm run android              # build + open emulator
+```
+
+After installing any native dep:
+
+```bash
+npx pod-install              # iOS
+# Android — Gradle syncs on next build
+```
+
+Forgetting `pod-install` is the #1 source of "module not found" errors after `npm install`.
+
+---
+
+## Editor setup — VS Code is the standard
+
+Recommended extensions:
+
+- **ESLint** (`dbaeumer.vscode-eslint`)
+- **Prettier** (`esbenp.prettier-vscode`)
+- **TypeScript Vue Plugin (Volar)** if you have web Vue too
+- **React Native Tools** (`msjsdiag.vscode-react-native`)
+- **Pretty TypeScript Errors** (`yoavbls.pretty-ts-errors`)
+- **Error Lens** (`usernamehw.errorlens`)
+
+```json title=".vscode/settings.json"
+{
+  "editor.formatOnSave": true,
+  "editor.defaultFormatter": "esbenp.prettier-vscode",
+  "editor.codeActionsOnSave": {
+    "source.fixAll.eslint": "explicit"
+  },
+  "typescript.tsdk": "node_modules/typescript/lib"
+}
+```
+
+Commit `.vscode/settings.json` and `.vscode/extensions.json` so teammates get the right setup automatically.
+
+---
+
+## Environment variables
+
+```bash
+npm install react-native-dotenv
+```
+
+```js title="babel.config.js"
+module.exports = {
+  presets: ['babel-preset-expo'],
+  plugins: [
+    ['module:react-native-dotenv', {
+      moduleName: '@env',
+      path: '.env',
+      safe: true,           // .env.example must list all required vars
+    }],
+  ],
+};
+```
+
+For Expo, the built-in `expo-constants` + `extra` field in `app.config.ts` is the recommended path:
+
+```ts title="app.config.ts"
+export default ({config}) => ({
+  ...config,
+  extra: {
+    apiUrl: process.env.API_URL,
+    sentryDsn: process.env.SENTRY_DSN,
+  },
+});
+
+// usage
+import Constants from 'expo-constants';
+const apiUrl = Constants.expoConfig?.extra?.apiUrl;
+```
+
+<Callout kind="warning" title="Public, not private">
+Anything in `.env` ships in your bundle. Never put server-side secrets here. Public keys (Firebase web config, Sentry DSN, Mapbox token) are fine.
+</Callout>
+
+---
+
+## Simulators and emulators
+
+### iOS
+
+`xcrun simctl list` lists simulators. To boot a specific one:
+
+```bash
+xcrun simctl boot "iPhone 17 Pro"
+open -a Simulator
+```
+
+Useful aliases:
+
+```bash
+alias rni="npx expo run:ios"
+alias rnia="npx expo run:ios --device"   # pick a physical device
+```
+
+### Android
+
+Open Android Studio → Device Manager → Create a Pixel 8 with the latest API level. Use **API 35 (Android 15)** for testing edge-to-edge layouts.
+
+```bash
+adb devices                  # list connected devices/emulators
+adb logcat *:E ReactNative:V ReactNativeJS:V   # filter logs
+```
+
+---
+
+## Debugging from day one
+
+- **JS** — Chrome DevTools / React Native DevTools (Hermes inspector). `j` in the Metro terminal opens it.
+- **Layout** — React DevTools (`npx react-devtools`).
+- **Network** — Reactotron or Flipper plugin; Charles Proxy for HTTPS inspection (with the right CA installed).
+- **Performance** — Hermes profiler, then Perfetto for systrace.
+
+Configure once, never set up again. Save Reactotron/Flipper layouts to your dotfiles repo.
+
+---
+
+## Path aliases
+
+Tired of `import {Button} from '../../../components/Button'`? Set up an alias:
+
+```json title="tsconfig.json"
+{
+  "compilerOptions": {
+    "baseUrl": ".",
+    "paths": {"@/*": ["src/*"]}
+  }
+}
+```
+
+```js title="babel.config.js"
+module.exports = {
+  plugins: [['module-resolver', {
+    root: ['./'],
+    alias: {'@': './src'},
+  }]],
+};
+```
+
+Now: `import {Button} from '@/components/Button';`
+
+---
+
+## Recommended folder structure
+
+```
+my-app/
+├── app/                    # expo-router routes (or src/screens for non-router)
+├── src/
+│   ├── components/         # presentation
+│   ├── features/           # vertical slices (auth, cart, search)
+│   ├── hooks/              # custom hooks
+│   ├── lib/                # api client, utils, helpers
+│   ├── stores/             # Zustand / Redux
+│   ├── theme/              # design tokens
+│   └── types/              # shared types
+├── assets/                 # images, fonts
+├── app.config.ts
+└── package.json
+```
+
+A consistent shape from day one prevents the "where does this go?" question on every PR.
+
+---
+
+## Pre-flight checklist
+
+Before writing your first feature:
+
+- [ ] Node 20+ via nvm/fnm
+- [ ] Watchman installed
+- [ ] Xcode + CLT (macOS) or only Android Studio (Linux/Windows)
+- [ ] iOS simulator boots
+- [ ] Android emulator boots
+- [ ] App runs on both
+- [ ] ESLint + Prettier auto-fix on save
+- [ ] TypeScript strict mode on (tsconfig)
+- [ ] Pre-commit hook with lint-staged
+- [ ] Path aliases configured
+- [ ] .env / app.config.ts pulling env vars
+- [ ] Initial commit with a clean .gitignore
+
+Forty minutes of upfront work; weeks of saved time.
+
+---
+
+## Common day-1 errors
+
+<FeatureGrid
+  columns={2}
+  features={[
+    { icon: '🐛', title: '"Could not connect to development server"', description: 'Metro not running, or the device can\'t reach your machine. Check ip on real devices; restart Metro.' },
+    { icon: '🐛', title: '"No bundle URL present"', description: 'Cleaning didn\'t work. Try `cd ios && pod install`, then rebuild from Xcode for a clean error message.' },
+    { icon: '🐛', title: '"Unable to resolve module"', description: 'Reset Metro cache: `npx expo start --clear` or `npm start -- --reset-cache`.' },
+    { icon: '🐛', title: 'Android "Plugin with id \'com.android.application\' not found"', description: 'Gradle/Android Studio version mismatch. Open the project in Android Studio once; let it sync.' },
+  ]}
+/>
+
+---
+
+## Key takeaways
+
+<Callout kind="info" title="What to remember">
+- **Default to Expo** with CNG + dev client unless you have a specific reason not to.
+- **Node 20+ via version manager**, never system Node.
+- **Watchman, Xcode, Android Studio** — install once, configure once.
+- **VS Code with ESLint + Prettier auto-fix** is the team standard.
+- **Path aliases + recommended folder structure** from day one.
+- **Pre-flight checklist** before writing your first feature.
+- **Reactotron + React DevTools + Hermes profiler** ready before you need them.
+</Callout>
+
+## Next steps
+
+→ Continue to [React Native Architecture](/docs/react-native-core/architecture) to understand what just got installed.

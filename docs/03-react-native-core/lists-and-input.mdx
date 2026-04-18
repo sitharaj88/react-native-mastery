@@ -1,0 +1,297 @@
+---
+sidebar_position: 3
+title: Lists & Input
+description: Deep dive into virtualized lists, FlatList/FlashList/SectionList, keyboard handling, and high-performance input patterns
+---
+
+import {Callout, ComparisonCard, FeatureGrid} from '@site/src/components/Doc';
+
+# Lists & Input
+
+<div className="module-info">
+  <div className="module-info-item">
+    <div className="label">Module</div>
+    <div className="value">3 of 13</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Duration</div>
+    <div className="value">3 Days</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Difficulty</div>
+    <div className="value">Intermediate</div>
+  </div>
+</div>
+
+## Why lists are the #1 performance bottleneck
+
+A social feed, a chat log, a product catalog, a settings screen — **every app is mostly lists**. If your lists jank, your app janks. If they're fast, the app feels native even on a budget Android phone.
+
+The entire problem reduces to one idea: **don't render what isn't on screen**. A non-virtualized list with 1,000 items mounts 1,000 components on first render. A virtualized list mounts only the ~10 currently visible, recycles views as you scroll, and stays at 60fps indefinitely.
+
+<Callout kind="tip" title="The one rule that matters">
+Use a virtualized list for anything longer than ~15 items. ScrollView is for content, not collections.
+</Callout>
+
+---
+
+## The four list primitives — pick correctly
+
+<ComparisonCard
+  left={{
+    label: 'ScrollView',
+    title: 'Mount everything at once',
+    variant: 'old',
+    points: [
+      'Renders all children synchronously on first paint',
+      'Fine for forms, articles, settings (≤20 items)',
+      'Catastrophic for long data lists',
+      'Use only when you need all children mounted (e.g., for animated reveal)',
+    ],
+  }}
+  right={{
+    label: 'FlashList',
+    title: 'Virtualized + recycling (Shopify)',
+    variant: 'new',
+    points: [
+      '~5x faster than FlatList on low-end devices',
+      'Recycles views across scroll positions',
+      'Requires estimatedItemSize',
+      'Drop-in replacement for FlatList',
+      'Default choice in 2025',
+    ],
+  }}
+/>
+
+**FlatList** is the RN core virtualized list. It works and ships with RN, but FlashList is measurably faster. **SectionList** is FlatList's cousin for grouped data (Contacts-style). **Use FlashList for new code** unless you have a specific reason not to.
+
+---
+
+## FlashList — the modern default
+
+```bash
+npm install @shopify/flash-list
+```
+
+```tsx title="ProductList.tsx"
+import {FlashList} from '@shopify/flash-list';
+
+export function ProductList({products}: {products: Product[]}) {
+  return (
+    <FlashList
+      data={products}
+      renderItem={({item}) => <ProductCard product={item} />}
+      keyExtractor={item => item.id}
+      estimatedItemSize={120}          // CRITICAL — tells FlashList how to lay out offscreen
+      ListEmptyComponent={<EmptyState />}
+      ListHeaderComponent={<Header />}
+      onEndReached={loadMore}
+      onEndReachedThreshold={0.5}
+      refreshing={refreshing}
+      onRefresh={handleRefresh}
+    />
+  );
+}
+```
+
+### Why `estimatedItemSize` matters so much
+
+FlashList must place items at accurate Y offsets **before** they've actually rendered. With a good estimate, scroll indicators are accurate and jumps to offsets are instant. With a bad estimate (or none), FlashList does extra layout passes — measurable jank on low-end devices.
+
+**How to pick the estimate:**
+
+- Render a typical row, measure its height (react-native-devtools or `onLayout`).
+- If rows are all the same height, use that exact number.
+- If heights vary, use the **median** (not the average — long outliers skew averages).
+
+### Recycling — the gotcha that bites everyone
+
+Virtualized lists **reuse** cell components as you scroll. A cell that held item #42 might now hold item #90. If you naively store state inside the row (useState, animation values), it carries over to the wrong item.
+
+```tsx title="❌ Broken — state leaks across recycled rows"
+function Row({item}) {
+  const [expanded, setExpanded] = useState(false);  // stays true for row 90 when scrolled!
+  return <Pressable onPress={() => setExpanded(x => !x)}>...</Pressable>;
+}
+
+// ✅ Fix: lift state to parent, keyed by item ID
+function List({items}) {
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  return (
+    <FlashList
+      data={items}
+      extraData={expandedId}            // tells FlashList to re-render when this changes
+      renderItem={({item}) => (
+        <Row item={item} expanded={item.id === expandedId} onToggle={() => setExpandedId(item.id)} />
+      )}
+    />
+  );
+}
+```
+
+<Callout kind="warning" title="The recycling trap">
+Any per-row state belongs in a stable identity (parent state, a store keyed by item ID, or `useSharedValue` with a reset effect) — never in useState inside the row component.
+</Callout>
+
+---
+
+## Keys — the correctness primitive
+
+React uses `key` to identify items across renders. Without stable keys, it destroys and remounts on every reorder, losing state, losing focus, re-triggering animations.
+
+```tsx
+// ❌ Anti-pattern — breaks on insert, delete, reorder
+renderItem={({item, index}) => <Row key={index} {...item} />}
+
+// ✅ Use a stable ID from your data
+keyExtractor={item => item.id}
+```
+
+If your data has no natural ID, generate one once and cache it — never in the render function.
+
+---
+
+## Performance patterns that actually move the needle
+
+<FeatureGrid
+  columns={2}
+  features={[
+    { icon: '🪶', title: 'Memoize row components', description: 'Wrap the row in React.memo. Without it, every scroll re-renders every visible row even when its item is unchanged.' },
+    { icon: '🎯', title: 'Stable callbacks', description: 'Pass useCallback-wrapped handlers to rows so React.memo can shallow-compare props and skip renders.' },
+    { icon: '🖼️', title: 'Fixed image sizes', description: 'Give every image explicit width/height; async dimension reads cause layout shifts that force FlashList re-measure.' },
+    { icon: '🚀', title: 'getItemType for heterogeneous lists', description: 'If rows have different layouts (ad vs product vs banner), return a type per item so FlashList recycles within each type.' },
+  ]}
+/>
+
+```tsx title="Memoized row + stable callback"
+const Row = React.memo(function Row({item, onPress}: {item: Product; onPress: (id: string) => void}) {
+  return <Pressable onPress={() => onPress(item.id)}><Text>{item.name}</Text></Pressable>;
+});
+
+function List() {
+  const onPress = useCallback((id: string) => navigation.navigate('Product', {id}), [navigation]);
+  return <FlashList data={data} renderItem={({item}) => <Row item={item} onPress={onPress} />} />;
+}
+```
+
+---
+
+## Infinite scroll — pagination done right
+
+```tsx
+import {useInfiniteQuery} from '@tanstack/react-query';
+
+const {data, fetchNextPage, hasNextPage, isFetchingNextPage} = useInfiniteQuery({
+  queryKey: ['products'],
+  queryFn: ({pageParam = 0}) => api.get(`/products?cursor=${pageParam}`).then(r => r.data),
+  getNextPageParam: last => last.nextCursor,
+  initialPageParam: 0,
+});
+
+const items = data?.pages.flatMap(p => p.items) ?? [];
+
+<FlashList
+  data={items}
+  renderItem={...}
+  onEndReached={() => hasNextPage && !isFetchingNextPage && fetchNextPage()}
+  onEndReachedThreshold={0.5}
+  ListFooterComponent={isFetchingNextPage ? <ActivityIndicator /> : null}
+/>
+```
+
+<Callout kind="tip" title="Cursor pagination beats offset pagination">
+`?page=5` fails when items are inserted/deleted. Cursor-based (`?after=id_abc`) is stable across concurrent changes and is the standard for infinite lists on mobile.
+</Callout>
+
+---
+
+## TextInput — the high-performance way
+
+Controlled `TextInput` on Android lags on every keystroke in complex forms. The industry answer is **uncontrolled inputs** via `react-hook-form`, which uses subscriptions instead of re-rendering the whole form on every character.
+
+```bash
+npm install react-hook-form
+```
+
+```tsx title="Fast form with react-hook-form"
+import {useForm, Controller} from 'react-hook-form';
+
+type FormData = {email: string; password: string};
+
+export function SignInForm({onSubmit}: {onSubmit: (d: FormData) => void}) {
+  const {control, handleSubmit, formState: {errors}} = useForm<FormData>();
+
+  return (
+    <>
+      <Controller
+        control={control}
+        name="email"
+        rules={{required: 'Required', pattern: {value: /.+@.+/, message: 'Invalid email'}}}
+        render={({field: {value, onChange, onBlur}}) => (
+          <TextInput
+            value={value}
+            onChangeText={onChange}
+            onBlur={onBlur}
+            keyboardType="email-address"
+            autoCapitalize="none"
+            textContentType="emailAddress"
+          />
+        )}
+      />
+      {errors.email && <Text>{errors.email.message}</Text>}
+      <Button title="Sign in" onPress={handleSubmit(onSubmit)} />
+    </>
+  );
+}
+```
+
+### Keyboard handling — the pain everyone hits
+
+The keyboard covers inputs. The platform doesn't scroll automatically. Three approaches:
+
+<FeatureGrid
+  columns={3}
+  features={[
+    { icon: '📱', title: 'KeyboardAvoidingView', description: 'RN core. Wraps the screen; behavior="padding" on iOS, "height" on Android. Works for simple forms.' },
+    { icon: '🎹', title: 'react-native-keyboard-controller', description: 'Unified API, smooth animations, works with nested ScrollViews. The 2025 recommended choice.' },
+    { icon: '📏', title: 'Manual with useKeyboard', description: 'Read keyboard height from a hook and compute padding yourself. Ultimate flexibility, more code.' },
+  ]}
+/>
+
+---
+
+## Pull-to-refresh
+
+```tsx
+<FlashList
+  data={items}
+  refreshing={isRefreshing}
+  onRefresh={async () => {
+    setIsRefreshing(true);
+    await refetch();
+    setIsRefreshing(false);
+  }}
+  renderItem={...}
+/>
+```
+
+On iOS this shows the native rubber-band spinner. On Android, it's the material-style top pull indicator. Both are handled by the built-in prop — no custom work needed.
+
+---
+
+## Key takeaways
+
+<Callout kind="info" title="What to remember">
+- **Virtualize anything longer than ~15 items.** FlashList is the 2025 default.
+- **`estimatedItemSize` is critical** — use the median row height for best accuracy.
+- **Recycling breaks per-row `useState`.** Lift per-row state to the parent keyed by item ID.
+- **Stable keys via `keyExtractor(item => item.id)`** — never array index.
+- **Memoize row components + stable callbacks** so React.memo actually skips renders.
+- **Cursor pagination** for infinite scroll; offset pagination breaks under concurrent changes.
+- **`react-hook-form` beats controlled TextInputs** on Android for performance.
+- **`react-native-keyboard-controller`** is the modern answer to keyboard avoidance.
+</Callout>
+
+## Next steps
+
+→ Continue to [Forms & Validation](/docs/react-native-core/forms-validation) for advanced form patterns, or [Performance Optimization](/docs/performance/react-performance) for profiling.

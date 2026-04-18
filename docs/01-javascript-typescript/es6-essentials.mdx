@@ -1,0 +1,356 @@
+---
+sidebar_position: 1
+title: ES6+ Essentials
+description: The modern JavaScript features that React Native code is built on - destructuring, spread, modules, async/await, optional chaining
+---
+
+import {Callout, FeatureGrid, ComparisonCard} from '@site/src/components/Doc';
+
+# ES6+ Essentials
+
+<div className="module-info">
+  <div className="module-info-item">
+    <div className="label">Module</div>
+    <div className="value">1 of 13</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Duration</div>
+    <div className="value">2 Days</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Difficulty</div>
+    <div className="value">Beginner</div>
+  </div>
+</div>
+
+## Why this matters before React
+
+Every React Native file you read or write uses 6–8 ES6+ features per screen. If you stumble on `const {x, ...rest} = props`, you'll stumble through every component. Master these once; never think about syntax again.
+
+<Callout kind="tip" title="The mental model">
+ES6+ isn't "new JavaScript". It's **JavaScript as it actually is in 2026** — the older patterns (var, function expressions, callback-only async) are legacy. Write modern code by default.
+</Callout>
+
+---
+
+## let, const, and the death of var
+
+```js
+var x = 1;          // function-scoped, hoisted, mutable. AVOID.
+let y = 2;          // block-scoped, mutable.
+const z = 3;        // block-scoped, immutable binding.
+```
+
+**Default to `const`. Use `let` only when reassignment is needed. Never use `var`.**
+
+`const` doesn't make objects immutable — it prevents the binding from being reassigned. The contents are still mutable:
+
+```js
+const user = {name: 'Alice'};
+user.name = 'Bob';     // OK — mutating contents
+user = {};             // ERROR — reassigning the binding
+```
+
+### Block scoping fixes the classic for-loop bug
+
+```js
+// var captures the same i for every callback
+for (var i = 0; i < 3; i++) setTimeout(() => console.log(i), 0);
+// 3, 3, 3
+
+// let creates a fresh i per iteration
+for (let i = 0; i < 3; i++) setTimeout(() => console.log(i), 0);
+// 0, 1, 2
+```
+
+---
+
+## Arrow functions
+
+```js
+const add = (a, b) => a + b;                   // implicit return
+const greet = name => `Hello, ${name}`;        // single arg, no parens needed
+const log = (...args) => console.log(...args); // rest params
+
+const makeCounter = () => {
+  let n = 0;
+  return () => ++n;     // closure
+};
+```
+
+**The crucial difference**: arrow functions inherit `this` from the enclosing scope. They have **no `this` of their own**, no `arguments`, no `prototype`.
+
+```js
+class Button {
+  count = 0;
+  // Method using `function` — `this` is whoever calls it
+  onPressOld() { this.count++; }
+  // Arrow class field — `this` is the instance, always
+  onPress = () => { this.count++; };
+}
+```
+
+Use arrow class fields for event handlers; you never need to `.bind(this)` again.
+
+---
+
+## Destructuring
+
+```js
+// Object destructuring
+const {name, email, age = 18} = user;       // age defaults to 18 if missing
+const {address: {city}} = user;             // nested
+const {name: userName} = user;              // rename
+
+// Array destructuring
+const [first, second, ...rest] = items;
+const [, , third] = items;                  // skip indices
+
+// Function parameters
+function Profile({name, avatar, onPress}) { /* ... */ }
+
+// Swap without temp
+let a = 1, b = 2;
+[a, b] = [b, a];
+```
+
+In React Native code, destructuring props is the universal idiom — never reach for `props.something` if you can pull it out.
+
+---
+
+## Spread and rest
+
+```js
+// Spread — expand into a new structure
+const newArr = [...oldArr, newItem];
+const merged = {...defaults, ...overrides};
+const copy = [...original];   // shallow copy
+
+// Rest — collect into one
+function sum(...nums) { return nums.reduce((a, b) => a + b, 0); }
+const {important, ...others} = props;
+
+// Pass-through props (the React idiom)
+<Button {...buttonProps} onPress={handle} />
+```
+
+<Callout kind="warning" title="Spread is shallow">
+`{...obj}` copies one level. Nested objects are still shared references. For deep copies, use `structuredClone(obj)` (built-in) or write explicit copies.
+</Callout>
+
+---
+
+## Template literals
+
+```js
+const greeting = `Hello, ${user.name}!`;
+const multiline = `
+  Welcome to ${app}
+  Version ${version}
+`;
+
+// Tagged templates (rare but powerful)
+const sql = (strings, ...values) => /* ... */;
+const query = sql`SELECT * FROM users WHERE id = ${id}`;
+```
+
+---
+
+## Modules — import/export
+
+```js title="user.js"
+export const MAX = 100;                    // named export
+export function login(creds) { /* ... */ }
+export default class User { /* ... */ }    // one default per file
+```
+
+```js title="app.js"
+import User, {MAX, login} from './user';
+import * as UserModule from './user';      // namespace import
+import {login as signIn} from './user';    // rename
+```
+
+**Named exports** are preferred for shared utilities (better autocomplete, easier refactoring). **Default exports** are common for React components.
+
+---
+
+## Promises and async/await
+
+```js
+// Old: callback hell
+fetch('/api', (err, res) => {
+  if (err) return handle(err);
+  parse(res, (err, data) => {
+    if (err) return handle(err);
+    save(data, (err) => { /* ... */ });
+  });
+});
+
+// New: async/await
+async function loadAndSave() {
+  try {
+    const res = await fetch('/api');
+    const data = await res.json();
+    await save(data);
+  } catch (err) {
+    handle(err);
+  }
+}
+```
+
+### Promise patterns you must know
+
+```js
+// Run in parallel
+const [users, posts] = await Promise.all([fetchUsers(), fetchPosts()]);
+
+// First to settle
+const fastest = await Promise.race([api1(), api2()]);
+
+// All settled (no fail-fast)
+const results = await Promise.allSettled([a(), b(), c()]);
+results.forEach(r => r.status === 'fulfilled' ? handle(r.value) : log(r.reason));
+
+// Sequential (when later depends on earlier)
+for (const id of ids) {
+  const item = await fetchItem(id);
+  process(item);
+}
+```
+
+<Callout kind="tip" title="The forgotten await">
+`async function f() { return 1; }` returns `Promise<1>`, not `1`. Forgetting to `await` is the #1 async bug. Lint rule: `@typescript-eslint/no-floating-promises`.
+</Callout>
+
+---
+
+## Optional chaining and nullish coalescing
+
+```js
+// Before
+const city = user && user.address && user.address.city;
+const count = data.count !== undefined && data.count !== null ? data.count : 0;
+
+// After
+const city = user?.address?.city;                // undefined if any link is null/undefined
+const count = data.count ?? 0;                   // 0 only if null/undefined (NOT 0 or '')
+const item = items?.[0];                         // optional indexing
+const result = obj.maybeMethod?.();              // optional call
+```
+
+`??` differs from `||` — `||` treats `0`, `''`, and `false` as missing; `??` only treats `null`/`undefined` as missing. Use `??` for defaults; `||` for true falsiness.
+
+---
+
+## Object shortcuts
+
+```js
+const x = 1, y = 2;
+const point = {x, y};                  // shorthand for {x: x, y: y}
+
+const dynamicKey = 'status';
+const obj = {[dynamicKey]: 'ready'};   // computed property
+
+const methods = {
+  greet() { return 'hi'; },            // method shorthand
+};
+```
+
+---
+
+## Array methods that replace loops
+
+```js
+const items = [1, 2, 3, 4, 5];
+
+items.map(x => x * 2);                       // [2, 4, 6, 8, 10]
+items.filter(x => x % 2 === 0);              // [2, 4]
+items.reduce((acc, x) => acc + x, 0);        // 15
+items.find(x => x > 3);                      // 4
+items.some(x => x > 4);                      // true
+items.every(x => x > 0);                     // true
+items.flatMap(x => [x, x * 10]);             // [1,10,2,20,...]
+items.includes(3);                           // true
+
+[...new Set(items)];                         // dedupe
+Object.entries(obj).map(([k, v]) => ...);    // iterate object
+Object.fromEntries(pairs);                   // pairs back to object
+```
+
+**Prefer functional methods over for-loops** in React code — immutable transformations are React's bread and butter.
+
+---
+
+## ES2022+ niceties
+
+```js
+// at() — negative indexing
+arr.at(-1);                       // last item
+
+// Object.hasOwn — safer than hasOwnProperty
+Object.hasOwn(obj, 'key');
+
+// Top-level await (in modules)
+const config = await loadConfig();
+
+// Error cause chains
+throw new Error('Boot failed', {cause: originalError});
+
+// structuredClone — true deep copy
+const copy = structuredClone(obj);
+
+// Array.findLast / findLastIndex
+arr.findLast(x => x.active);
+```
+
+---
+
+## What to skip in 2026
+
+<ComparisonCard
+  left={{
+    label: 'Avoid',
+    title: 'Legacy patterns',
+    variant: 'old',
+    points: [
+      'var declarations',
+      '.bind(this) and constructor binding',
+      'Callback-only APIs (use util.promisify or wrap)',
+      'IIFE for scoping (let/const have block scope)',
+      'arguments object (use rest params)',
+      'String concatenation with + (use template literals)',
+    ],
+  }}
+  right={{
+    label: 'Prefer',
+    title: 'Modern patterns',
+    variant: 'new',
+    points: [
+      'const by default; let when reassigning',
+      'Arrow functions for callbacks',
+      'async/await over .then chains',
+      'Optional chaining and nullish coalescing',
+      'Destructuring everywhere',
+      'Array methods over imperative loops',
+    ],
+  }}
+/>
+
+---
+
+## Key takeaways
+
+<Callout kind="info" title="What to remember">
+- **`const` by default**, `let` for reassigning, never `var`.
+- **Arrow functions** inherit `this`; class field arrows replace `.bind`.
+- **Destructure aggressively** — props, hook results, route params.
+- **Spread for immutable updates**, rest for collecting params.
+- **async/await over Promise chains**; learn `Promise.all`, `allSettled`, `race`.
+- **`?.` and `??`** clean up null-safety and defaults.
+- **Array methods** (map, filter, reduce, flatMap) replace most loops in React code.
+- **structuredClone** for true deep copies.
+</Callout>
+
+## Next steps
+
+→ Continue to [Advanced JavaScript](/docs/javascript-typescript/advanced-javascript) for closures, prototypes, event loop, and the runtime model.

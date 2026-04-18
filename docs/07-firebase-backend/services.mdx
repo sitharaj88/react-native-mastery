@@ -1,0 +1,343 @@
+---
+sidebar_position: 3
+title: Backend Services
+description: Deep dive into Cloud Functions, Remote Config, Analytics, A/B Testing, Crashlytics, App Check, and the Firebase services beyond data
+---
+
+import {Callout, FeatureGrid, ComparisonCard} from '@site/src/components/Doc';
+
+# Backend Services
+
+<div className="module-info">
+  <div className="module-info-item">
+    <div className="label">Module</div>
+    <div className="value">7 of 13</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Duration</div>
+    <div className="value">2 Days</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Difficulty</div>
+    <div className="value">Intermediate</div>
+  </div>
+</div>
+
+## The other half of "no-backend"
+
+Auth, Firestore, and Storage cover most of an app's data. The remaining backend needs — **server-only logic, dynamic configuration, analytics, error reporting, abuse prevention** — round out the Firebase suite. Together they replace what would otherwise be a custom Node service, an analytics pipeline, and a crash collector.
+
+<Callout kind="tip" title="What goes server-side">
+Anything the user shouldn't be able to manipulate: **payment confirmations, secret API calls, complex validation, fan-out writes, sending emails, scheduled jobs**. Cloud Functions is where this lives.
+</Callout>
+
+---
+
+## Cloud Functions — your serverless backend
+
+Three trigger types:
+
+<FeatureGrid
+  columns={3}
+  features={[
+    { icon: '🌐', title: 'HTTPS callable', description: 'Called from the app with auto auth context. Type-safe round trips. Best for "do thing on server".' },
+    { icon: '🔥', title: 'Database triggers', description: 'Run on Firestore/RTDB writes. Fan out, denormalize, send notifications.' },
+    { icon: '⏰', title: 'Scheduled (Pub/Sub)', description: 'Cron-style jobs. Daily reports, cleanup, retries.' },
+  ]}
+/>
+
+```ts title="functions/src/index.ts"
+import {onCall, HttpsError} from 'firebase-functions/v2/https';
+import {onDocumentCreated} from 'firebase-functions/v2/firestore';
+import {onSchedule} from 'firebase-functions/v2/scheduler';
+import * as admin from 'firebase-admin';
+
+admin.initializeApp();
+
+// HTTPS callable — called from the app
+export const placeOrder = onCall(async req => {
+  if (!req.auth) throw new HttpsError('unauthenticated', 'Sign in required');
+  const {items} = req.data;
+  // verify inventory, charge Stripe, write order
+  const ref = await admin.firestore().collection('orders').add({
+    userId: req.auth.uid,
+    items,
+    createdAt: admin.firestore.FieldValue.serverTimestamp(),
+  });
+  return {orderId: ref.id};
+});
+
+// Firestore trigger — runs on every new order
+export const onOrderCreated = onDocumentCreated('orders/{id}', async event => {
+  const order = event.data?.data();
+  await sendConfirmationEmail(order);
+  await updateInventory(order.items);
+});
+
+// Scheduled — every night at midnight UTC
+export const dailyCleanup = onSchedule('0 0 * * *', async () => {
+  const expired = await admin.firestore().collection('sessions')
+    .where('expiresAt', '<', Date.now()).get();
+  await Promise.all(expired.docs.map(d => d.ref.delete()));
+});
+```
+
+### Calling from the app
+
+```ts
+import functions from '@react-native-firebase/functions';
+
+const placeOrder = functions().httpsCallable('placeOrder');
+const result = await placeOrder({items: [{sku: 'X', qty: 1}]});
+const {orderId} = result.data;
+```
+
+The auth context is automatically attached. Handle `HttpsError` codes for typed error messages.
+
+### Cold starts
+
+Functions go cold after ~5 min of inactivity. Cold start adds 1–3s. Mitigate with:
+
+- **Min instances** (`{minInstances: 1}` keeps one warm — costs idle).
+- **Lighter dependencies** (huge `node_modules` slow init).
+- **Lazy admin initialization** outside the handler.
+
+---
+
+## Remote Config — runtime feature flags
+
+Push values to all clients without a release:
+
+```ts
+import remoteConfig from '@react-native-firebase/remote-config';
+
+await remoteConfig().setDefaults({
+  hero_headline: 'Welcome',
+  show_new_checkout: false,
+  api_timeout_ms: 8000,
+});
+
+await remoteConfig().setConfigSettings({minimumFetchIntervalMillis: 60_000});
+await remoteConfig().fetchAndActivate();
+
+const headline = remoteConfig().getString('hero_headline');
+const showNew = remoteConfig().getBoolean('show_new_checkout');
+```
+
+Use cases:
+
+- **Kill switches** — disable a buggy feature without re-publishing.
+- **A/B tests** — show two variants; track outcomes in Analytics.
+- **Audience targeting** — different config per country, app version, custom user property.
+- **Phased rollout** — 5% → 25% → 100%.
+
+Combine with **A/B Testing** (built into Remote Config) to measure impact:
+
+```ts
+const variant = remoteConfig().getString('checkout_variant');
+analytics().logEvent('checkout_started', {variant});
+// Firebase A/B Test computes which variant performed better
+```
+
+---
+
+## Analytics
+
+```bash
+npx expo install @react-native-firebase/analytics
+```
+
+```ts
+import analytics from '@react-native-firebase/analytics';
+
+await analytics().logEvent('product_viewed', {
+  product_id: 'sku_123',
+  category: 'shoes',
+  price: 79.99,
+  currency: 'USD',
+});
+
+// Built-in events with proper schema
+await analytics().logSelectContent({content_type: 'product', item_id: 'sku_123'});
+await analytics().logPurchase({
+  value: 79.99, currency: 'USD',
+  items: [{item_id: 'sku_123', item_name: 'Sneakers'}],
+});
+
+// Identify the user
+await analytics().setUserId(uid);
+await analytics().setUserProperty('plan', 'pro');
+```
+
+### Event taxonomy
+
+Decide and document your event names early. Bad: `productClicked`, `product-clicked`, `viewedProduct`. Good: pick **`snake_case` verb_noun** uniformly.
+
+A useful skeleton:
+
+- **Acquisition**: `app_open`, `signup_started`, `signup_completed`.
+- **Engagement**: `screen_view`, `feature_used`, `share_completed`.
+- **Conversion**: `checkout_started`, `checkout_step_completed`, `purchase`.
+- **Retention**: `notification_opened`, `streak_continued`.
+
+GA4 limits: 25 params per event, 500 distinct event names per app. Group similar actions.
+
+---
+
+## Crashlytics — production crash reporting
+
+```bash
+npx expo install @react-native-firebase/crashlytics
+```
+
+```ts
+import crashlytics from '@react-native-firebase/crashlytics';
+
+// Identify the user (anonymized)
+await crashlytics().setUserId(uid);
+await crashlytics().setAttribute('plan', 'pro');
+
+// Breadcrumbs (logs)
+crashlytics().log('Tapped checkout');
+
+// Manual record
+try {
+  await risky();
+} catch (e) {
+  crashlytics().recordError(e as Error);
+}
+
+// Force a test crash
+if (__DEV__) crashlytics().crash();
+```
+
+Wraps both native and JS crashes. Source maps must be uploaded for symbolicated stack traces:
+
+```bash
+npx sentry-expo-upload-sourcemaps dist
+# or for Crashlytics: react-native-firebase auto-uploads in EAS Build
+```
+
+Crashlytics dashboards show **crash-free user %** — your single most important release health metric. Alert if it drops below 99.5% for 24h.
+
+---
+
+## App Check — abuse prevention
+
+App Check verifies that incoming traffic to Firebase services comes from your real app, not bots/scrapers/cracked clients.
+
+```ts
+import {firebase} from '@react-native-firebase/app-check';
+
+await firebase.appCheck().initializeAppCheck({
+  provider: firebase.appCheck().newReactNativeFirebaseAppCheckProvider({
+    apple: {provider: 'appAttest'},                  // iOS App Attest
+    android: {provider: 'playIntegrity'},            // Google Play Integrity
+  }),
+  isTokenAutoRefreshEnabled: true,
+});
+```
+
+Once enforced in Firestore, Storage, Functions, RTDB — requests without a valid App Check token are rejected. Key step: enable **enforcement** in the Firebase console only after rolling out the SDK to all users.
+
+For dev builds, register a debug token; never commit it.
+
+---
+
+## Cloud Messaging (push notifications)
+
+Covered in detail in [Push Notifications](/docs/native-modules/push-notifications). The serverside:
+
+```ts title="functions"
+export const sendOrderUpdate = onDocumentUpdated('orders/{id}', async event => {
+  const after = event.data?.after.data();
+  if (after?.status !== 'shipped') return;
+  await admin.messaging().send({
+    token: after.fcmToken,
+    notification: {title: 'Shipped!', body: `Order ${event.params.id} is on the way`},
+    data: {orderId: event.params.id, deepLink: `myshop://orders/${event.params.id}`},
+  });
+});
+```
+
+Schedule reminders, transactional notifications, batch announcements — all server-driven, all triggered by data changes.
+
+---
+
+## In-App Messaging
+
+Push surveys, promos, or onboarding nudges to users without a release:
+
+- Targeting rules in the Firebase console (audience, frequency).
+- Trigger by event (`screen_view` of `Home`).
+- A/B test message variants.
+
+Lighter than push (no system notification permission needed). Great for onboarding lifts and feature discovery.
+
+---
+
+## Performance Monitoring
+
+```ts
+import perf from '@react-native-firebase/perf';
+
+const trace = await perf().startTrace('checkout_flow');
+trace.putAttribute('items', String(cart.length));
+// ... do work ...
+trace.putMetric('total_cents', total);
+await trace.stop();
+```
+
+Auto-collects screen render times, app start time, and HTTP request durations (with metric breakdowns). Shows up in the Performance dashboard sliced by country, OS, device.
+
+Combine with custom traces for the user flows that matter (checkout, content load, sign-in).
+
+---
+
+## Cost discipline
+
+<FeatureGrid
+  columns={2}
+  features={[
+    { icon: '💰', title: 'Functions: keep dependencies small', description: 'Cold start costs scale with bundle size. Use slim libs; tree-shake.' },
+    { icon: '💰', title: 'Analytics: avoid debug events in prod', description: 'Free tier is generous, but exceeding 500 names triggers charges.' },
+    { icon: '💰', title: 'Crashlytics: cap breadcrumbs', description: 'Logging every nav transition floods reports. Log strategic events.' },
+    { icon: '💰', title: 'Remote Config: minimum fetch interval', description: 'Default 12h. Don\'t fetch on every screen.' },
+    { icon: '💰', title: 'Functions: set max instances', description: 'Run-away costs from a viral spike. Cap at expected peak.' },
+  ]}
+/>
+
+---
+
+## Combining services — a real workflow
+
+A new order flow:
+
+1. **App** calls Cloud Function `placeOrder` (HTTPS callable).
+2. **Function** verifies inventory in Firestore, charges Stripe, writes the order.
+3. **Firestore trigger** `onOrderCreated` sends FCM to the user, emails the merchant, updates inventory atomically.
+4. **App** logs `purchase` to Analytics.
+5. **Crashlytics** captures any errors with breadcrumbs from the flow.
+6. **Performance Monitoring** measures end-to-end checkout duration.
+
+Six services. Zero servers to maintain.
+
+---
+
+## Key takeaways
+
+<Callout kind="info" title="What to remember">
+- **Cloud Functions** is your serverless backend — HTTPS callable, DB triggers, scheduled.
+- **Remote Config** for kill switches, A/B tests, phased rollouts without redeploy.
+- **Analytics** with a documented event taxonomy from day one.
+- **Crashlytics** with source maps and a crash-free % alert.
+- **App Check** enforces "only my real app" — turn on after SDK rollout.
+- **In-App Messaging** for promos and onboarding lifts.
+- **Performance Monitoring** auto-collects + custom traces for key flows.
+- **Cost discipline**: small functions, capped instances, sane fetch intervals.
+- **Compose services** to build flows that would otherwise need a custom backend.
+</Callout>
+
+## Next steps
+
+→ Continue to [Internationalization](/docs/native-modules/internationalization) — translating the app you just built.

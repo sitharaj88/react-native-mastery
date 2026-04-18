@@ -1,0 +1,282 @@
+---
+sidebar_position: 3
+title: Platform Features
+description: Deep dive into platform-specific integrations - widgets, share sheets, App Clips, App Intents, Quick Actions, and OS-level surfaces
+---
+
+import {Callout, FeatureGrid, ComparisonCard} from '@site/src/components/Doc';
+
+# Platform Features
+
+<div className="module-info">
+  <div className="module-info-item">
+    <div className="label">Module</div>
+    <div className="value">9 of 13</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Duration</div>
+    <div className="value">4 Days</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Difficulty</div>
+    <div className="value">Advanced</div>
+  </div>
+</div>
+
+## When the OS becomes part of your UI
+
+Mobile apps are no longer islands. They appear on the lock screen, in the share sheet, as Siri shortcuts, on the home screen as widgets, in the App Library, and surface inside system apps like Photos and Messages. Investing in these surfaces moves your app from "an icon I tap" to "a tool the OS suggests".
+
+<Callout kind="tip" title="The 80/20 of platform integrations">
+Three integrations consistently move retention metrics: **share sheet (in)**, **widgets**, **deep links from notifications and search**. Start there before chasing exotic surfaces.
+</Callout>
+
+---
+
+## Sharing — out of and into your app
+
+### Sharing OUT — the share sheet
+
+```ts
+import * as Sharing from 'expo-sharing';
+import * as FileSystem from 'expo-file-system';
+
+const file = FileSystem.documentDirectory + 'invoice.pdf';
+await FileSystem.writeAsStringAsync(file, base64Pdf, {encoding: 'base64'});
+await Sharing.shareAsync(file, {dialogTitle: 'Send invoice', mimeType: 'application/pdf'});
+```
+
+For text/URLs (no file), use the built-in `Share` API:
+
+```ts
+import {Share} from 'react-native';
+await Share.share({message: 'Check this out: https://myshop.com/p/42'});
+```
+
+### Sharing INTO your app — the magic moment
+
+When users select a photo in Photos and tap "Share → MyApp", your app opens with that content already loaded. Game-changing for content apps.
+
+- **iOS** — Share Extension target in Xcode. Native Swift wrapper that hands data to RN via App Groups (shared container).
+- **Android** — `<intent-filter>` for `ACTION_SEND` in your `AndroidManifest.xml`. RN receives the data via initial deep link.
+
+Libraries: **`react-native-share-menu`**, **`expo-sharing`** (export only). True receive-share usually requires native code.
+
+```xml title="AndroidManifest.xml — receive shared images"
+<activity ...>
+  <intent-filter>
+    <action android:name="android.intent.action.SEND" />
+    <category android:name="android.intent.category.DEFAULT" />
+    <data android:mimeType="image/*" />
+  </intent-filter>
+</activity>
+```
+
+---
+
+## Home screen widgets
+
+<ComparisonCard
+  left={{
+    label: 'iOS — WidgetKit',
+    title: 'SwiftUI required',
+    variant: 'neutral',
+    points: [
+      'Widget UI is SwiftUI, not React Native',
+      'Refreshes via timeline entries (you predict future states)',
+      'Share data via App Groups (UserDefaults suite)',
+      'Deep links open your RN app on tap',
+      'Cannot be interactive in iOS 16; iOS 17+ supports buttons/toggles',
+    ],
+  }}
+  right={{
+    label: 'Android — App Widgets',
+    title: 'XML / Glance',
+    variant: 'neutral',
+    points: [
+      'Classic AppWidgetProvider with RemoteViews XML',
+      'Modern: Jetpack Glance (Compose-style)',
+      'Share data via SharedPreferences or content provider',
+      'Pending intents open RN activity',
+      'Interactive widgets supported for years',
+    ],
+  }}
+/>
+
+The **`react-native-widgetkit`** and **`expo-widget`** projects help with the data-bridging side, but the widget UI itself is platform-native. Plan for a SwiftUI / Glance learning curve — there's no shortcut.
+
+```swift title="A simple SwiftUI widget reading from App Group"
+struct SimpleWidget: Widget {
+  var body: some WidgetConfiguration {
+    StaticConfiguration(kind: "MyWidget", provider: Provider()) { entry in
+      WidgetView(entry: entry)
+    }
+  }
+}
+
+struct WidgetView: View {
+  let entry: SimpleEntry
+  var body: some View {
+    VStack {
+      Text(entry.title).font(.headline)
+      Text(entry.subtitle).font(.subheadline)
+    }
+  }
+}
+```
+
+---
+
+## Quick actions / App shortcuts
+
+Long-press the app icon on iOS or Android to reveal shortcuts that deep-link into specific screens.
+
+```ts title="expo-quick-actions"
+import {QuickActions, RouterAction} from 'expo-quick-actions';
+
+await QuickActions.setItems<RouterAction>([
+  {title: 'Search', icon: 'symbol:magnifyingglass', id: 'search', params: {href: '/search'}},
+  {title: 'New Note', icon: 'symbol:square.and.pencil', id: 'new', params: {href: '/notes/new'}},
+]);
+```
+
+The home screen long-press menu now contains your shortcuts. On tap, the app opens and routes via the supplied `href`.
+
+---
+
+## Siri Shortcuts and App Intents (iOS)
+
+Modern iOS uses **App Intents** (iOS 16+) — declarative actions usable by Siri, Spotlight, Shortcuts app, Action Button, and the future of Apple Intelligence.
+
+There's no first-class RN binding yet; you write Swift and bridge results back. Wrap with **expo-modules-core** for cleanest integration.
+
+```swift title="A simple App Intent"
+import AppIntents
+
+struct OpenChatIntent: AppIntent {
+  static var title: LocalizedStringResource = "Open chat with someone"
+  @Parameter(title: "Person") var person: String
+
+  func perform() async throws -> some IntentResult {
+    // store target into App Group, set quick action,
+    // and open the app via URL scheme
+    return .result()
+  }
+}
+```
+
+Worth the effort for productivity apps — Siri integration significantly boosts engagement metrics.
+
+---
+
+## App Clips (iOS) and Instant Apps (Android)
+
+Lightweight, install-free experiences that let users use a slice of your app via QR code, NFC, or App Clip card.
+
+- **App Clip** — &lt; 10MB, native code only (no React Native runtime). Built as a separate target.
+- **Instant App** — modular Android instant experiences, also native-only.
+
+React Native can't currently power either. Either ship a native mini-app or skip the surface.
+
+---
+
+## Spotlight & App Search
+
+Make in-app content discoverable from the OS search bar.
+
+```ts title="iOS — react-native-search-api / native CoreSpotlight"
+// Index a recipe so it appears when the user searches "lasagna"
+indexItem({
+  identifier: 'recipe-42',
+  title: 'Lasagna Bolognese',
+  contentDescription: 'Classic Italian comfort food',
+  thumbnailURL: 'file:///...',
+  domain: 'recipes',
+});
+```
+
+Tapping the result deep-links into your app. Pair with universal links so the URL works for both installed and web-only users.
+
+---
+
+## Status bar, navigation bar, edge-to-edge
+
+```ts
+import {StatusBar} from 'expo-status-bar';
+import * as NavigationBar from 'expo-navigation-bar';
+
+<StatusBar style="dark" backgroundColor="transparent" />
+
+await NavigationBar.setBackgroundColorAsync('#00000000');
+await NavigationBar.setButtonStyleAsync('light');
+```
+
+For modern edge-to-edge layouts (Android 15 enforces edge-to-edge), use **`react-native-safe-area-context`** religiously:
+
+```tsx
+import {SafeAreaView, useSafeAreaInsets} from 'react-native-safe-area-context';
+
+const insets = useSafeAreaInsets();
+<View style={{paddingTop: insets.top, paddingBottom: insets.bottom}}>
+  {/* full-bleed content */}
+</View>
+```
+
+---
+
+## App icon switching
+
+Some apps offer alternate icons (premium themes, holiday variants). Both platforms allow it but require listing every alternate in the app config.
+
+```ts
+import * as IconChange from 'expo-quick-actions/icon';
+await IconChange.setIcon('dark');   // matches a name in your iOS alternateIcons / Android adaptive set
+```
+
+---
+
+## Live Activities and Dynamic Island (iOS 16.1+)
+
+Real-time updates on the lock screen and Dynamic Island — pizza tracking, sports scores, ride status.
+
+```swift title="ActivityKit"
+let activity = try Activity<DeliveryAttributes>.request(
+  attributes: DeliveryAttributes(orderId: "1234"),
+  contentState: .init(stage: "Preparing", eta: "15 min"),
+  pushType: .token,  // server can push updates
+)
+```
+
+RN bindings are immature; expect to write Swift. **`@bacons/expo-activities`** is the most active community option as of 2026.
+
+---
+
+## Notifications as a surface
+
+Beyond push (covered in Push Notifications module), modern OS notification features:
+
+- **Notification categories with actions** — reply, mark-as-done buttons inline.
+- **Communication notifications** (iOS) — chat-style avatars, contact integration.
+- **Conversation-style** (Android) — bubbles for ongoing chats.
+- **Live notifications** — long-lived notifications (e.g., navigation, calls).
+
+These are configured per-notification at send time — no extra native code needed for most.
+
+---
+
+## Key takeaways
+
+<Callout kind="info" title="What to remember">
+- **Sharing in/out** is the simplest, highest-ROI integration.
+- **Widgets** are platform-native UIs (SwiftUI / Glance) — RN just supplies the data.
+- **Quick actions** are easy via `expo-quick-actions`; immediate UX win.
+- **App Intents** future-proof your iOS app for Apple Intelligence; worth Swift effort.
+- **App Clips / Instant Apps** are native-only — RN cannot power them today.
+- **Live Activities** are exciting but require Swift; community RN bindings are catching up.
+- **Edge-to-edge layouts** + safe-area-context are mandatory on modern Android/iOS.
+- **Plan for native code** for these surfaces — wrap with Expo Modules to keep the integration clean.
+</Callout>
+
+## Next steps
+
+→ Continue to [Push Notifications](/docs/native-modules/push-notifications) for the messaging side, or revisit [Native Integration](/docs/native-modules/native-integration) for the bridging mechanics.

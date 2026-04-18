@@ -1,0 +1,260 @@
+---
+sidebar_position: 3
+title: React Native Web
+description: Deep dive into React Native Web - sharing components across mobile and web, the trade-offs, and when to use Solito vs separate apps
+---
+
+import {Callout, FeatureGrid, ComparisonCard, LibraryGrid} from '@site/src/components/Doc';
+
+# React Native Web
+
+<div className="module-info">
+  <div className="module-info-item">
+    <div className="label">Module</div>
+    <div className="value">13 of 13</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Duration</div>
+    <div className="value">3 Days</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Difficulty</div>
+    <div className="value">Advanced</div>
+  </div>
+</div>
+
+## The promise — and the honest truth
+
+**React Native Web (RNW)** is a brilliant library by Nicolas Gallagher (Twitter, Expo) that maps `View` → `div`, `Text` → `span`, `StyleSheet` → CSS, and React Native's gesture/touch system → DOM events. The same component tree that runs on iOS and Android renders into the browser.
+
+That's the promise. The honest truth: **RNW is excellent for product UI** (forms, lists, dashboards, content) but **not a drop-in solution for everything**. SEO, animations, scroll behavior, and platform conventions diverge enough that real-world projects need conditional code.
+
+<Callout kind="tip" title="The right question to ask">
+"Do mobile and web share the **same UX**?" If yes (productivity tools, internal apps, dashboards) — RNW is a force multiplier. If they have very different UX (a marketing site vs a mobile app), build them separately and share only the logic packages.
+</Callout>
+
+---
+
+## What RNW gives you
+
+<FeatureGrid
+  columns={3}
+  features={[
+    { icon: '🧩', title: 'Same components', description: 'View, Text, ScrollView, FlatList, Image, TextInput, Pressable — all map to optimized DOM equivalents.' },
+    { icon: '🎨', title: 'Same StyleSheet', description: 'StyleSheet.create + flexbox compile to optimized CSS classes via the atomic CSS compiler.' },
+    { icon: '⚛️', title: 'Same React paradigm', description: 'Same hooks, same lifecycle, same context. The mental model carries over.' },
+  ]}
+/>
+
+A button you wrote once works on iOS, Android, and the web. A form you tested in Jest with Testing Library works the same in all three places.
+
+---
+
+## What RNW doesn't solve
+
+- **Routing** — you still need React Navigation (with web adapters) or a separate router like Next.js. **Solito** bridges them.
+- **SSR / SEO** — RNW supports SSR with Next.js / Remix, but RN-style components need SSR-aware setup.
+- **Browser-specific UX** — hover states, right-click menus, keyboard navigation patterns are different.
+- **Native-only modules** — `react-native-camera-vision` is mobile-only; you need `<input type="file">` for web.
+- **Heavy animations** — Reanimated has web support but with caveats; some worklet patterns differ.
+
+---
+
+## The two architectures
+
+<ComparisonCard
+  left={{
+    label: 'Mobile-first',
+    title: 'Expo + React Native Web',
+    variant: 'neutral',
+    points: [
+      'One Expo project; web is a build target',
+      'Expo Router handles all three platforms',
+      'Best when web is secondary (admin panel, marketing demo)',
+      'Limited SSR/SEO out of the box',
+      'Works great for PWAs and internal tools',
+    ],
+  }}
+  right={{
+    label: 'Web-first',
+    title: 'Next.js + Solito + RN packages',
+    variant: 'new',
+    points: [
+      'Next.js owns the web app (SSR, SEO, edge)',
+      'Solito provides cross-platform navigation primitives',
+      'Shared packages with Tamagui or Gluestack components',
+      'Best when web is a first-class product',
+      'More setup; pays off for content-heavy products',
+    ],
+  }}
+/>
+
+---
+
+## Quick start with Expo
+
+```bash
+npx create-expo-app my-app --template
+cd my-app
+npx expo install react-native-web react-dom @expo/metro-runtime
+npx expo start --web
+```
+
+Done. Your existing screens render in the browser. Test a navigation flow:
+
+```tsx title="A shared screen — works on iOS, Android, and Web"
+import {View, Text, Pressable, StyleSheet} from 'react-native';
+import {useRouter} from 'expo-router';
+
+export default function HomeScreen() {
+  const router = useRouter();
+  return (
+    <View style={styles.container}>
+      <Text style={styles.title}>Welcome</Text>
+      <Pressable onPress={() => router.push('/profile')} style={styles.button}>
+        <Text style={styles.btnText}>Open profile</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {flex: 1, alignItems: 'center', justifyContent: 'center'},
+  title: {fontSize: 24, fontWeight: '600', marginBottom: 16},
+  button: {paddingHorizontal: 16, paddingVertical: 12, borderRadius: 8, backgroundColor: '#4F46E5'},
+  btnText: {color: '#fff', fontWeight: '600'},
+});
+```
+
+Identical code; three runtimes.
+
+---
+
+## Platform-specific files
+
+When divergence is unavoidable, RN's resolver picks the platform-suffixed file:
+
+```
+components/
+  Toast.tsx        # default (web)
+  Toast.native.tsx # iOS + Android
+  Toast.ios.tsx    # iOS only
+  Toast.web.tsx    # web only (overrides default if present)
+```
+
+```ts
+import {Toast} from '@/components/Toast'; // resolves per platform automatically
+```
+
+Use this for haptics (mobile only), `<title>` updates (web only), file pickers (different APIs), share sheets, etc.
+
+---
+
+## The styling question
+
+`StyleSheet.create` works on web, but you give up CSS features (`:hover`, media queries, `@keyframes`). Three options:
+
+<LibraryGrid columns={3} libraries={[
+  {name: 'StyleSheet (built-in)', tagline: 'Works everywhere', description: 'No hover or media queries; minimal API surface. Fine for simple UIs.', url: 'https://reactnative.dev/docs/stylesheet'},
+  {name: 'Tamagui', tagline: 'Compiler-optimized styling', description: 'Cross-platform with variants, themes, and full hover/media query support.', url: 'https://tamagui.dev', recommended: true},
+  {name: 'Gluestack UI', tagline: 'Universal components', description: 'Tailwind-style API on top of RN/RNW. Strong DX.', url: 'https://gluestack.io'},
+]} />
+
+Tamagui is the most ambitious — it has a babel-time compiler that flattens dynamic styles into atomic CSS, producing tiny bundles. For serious cross-platform products with brand-driven design systems, it's the leading choice.
+
+---
+
+## Navigation — Solito or per-platform
+
+For Next.js + RN sharing, **Solito** wraps `react-navigation` and `next/router` behind one API:
+
+```ts title="Cross-platform navigation"
+import {useRouter, useLink} from 'solito/router';
+import {SolitoImage} from 'solito/image';
+
+const router = useRouter();
+router.push('/profile/42');
+
+// Type-safe Link that becomes <a href> on web and Pressable on native
+<Link href="/profile/42"><Text>Open profile</Text></Link>
+```
+
+Pages live in shared packages, mounted twice — once by `app/` (Next.js) and once by `expo-router`.
+
+For Expo-only setups, **Expo Router** already handles web routing as a first-class target. Solito is mainly for the **Next.js-leading** architecture.
+
+---
+
+## SSR and SEO — the web reality
+
+RN apps don't think about SEO; web apps must. Options:
+
+- **Next.js + Solito** — full SSR/SSG/ISR. Best SEO outcome.
+- **Expo Web (Metro)** — produces a static HTML shell + JS bundle. SEO works for the shell but not for dynamic content.
+- **Expo with React Server Components** (experimental as of 2026) — promising but not yet mature.
+
+For content-heavy sites (blogs, docs, e-commerce listings), the Next.js path is the safer bet today.
+
+---
+
+## Accessibility — different platforms, similar API
+
+RN's accessibility props (`accessibilityRole`, `accessibilityLabel`, `accessibilityHint`) translate to ARIA on the web. The mental model carries over.
+
+Cases that need attention:
+
+- **Keyboard navigation** — web users tab through interactive elements. Pressable on web sets `tabIndex={0}` correctly; verify focus styles are visible.
+- **Hover** — provide hover states via `:hover` (with Tamagui/Gluestack) or `useHover` hooks.
+- **Focus rings** — don't disable them for "looks". Style them on-brand.
+
+---
+
+## When NOT to use RNW
+
+- **Marketing site** — mostly content + SEO. Use Next.js with regular React + your CMS. RN-style components add no value here.
+- **Heavy data dashboards** — complex tables, charts, drag-drop interactions are easier with web-native libraries (TanStack Table, AG Grid, Recharts).
+- **Multiplayer / canvas-heavy** — WebGL, three.js, real-time games are easier with web-first stacks.
+
+For these, share **logic packages only**: types, validation, API client, business hooks. Keep the UI native to each platform.
+
+---
+
+## Performance considerations
+
+- **Bundle size** — RNW adds ~100KB before tree-shaking. Tamagui's compiler produces small CSS; without it, dynamic styles add runtime cost.
+- **Code splitting** — Expo Router supports it on web; manual on bare RN setups.
+- **Hydration** — SSR + client requires careful handling of platform-specific code (`Platform.OS === 'web'`).
+- **Animations** — Reanimated 3 has improved web support but still trails native parity. Test on weaker devices.
+
+---
+
+## A pragmatic recipe
+
+For most teams shipping mobile + a complementary web app:
+
+1. **Mobile in Expo** with React Native + Expo Router.
+2. **Shared `packages/core`** for hooks, validation, API client (no UI).
+3. **Shared `packages/ui`** with Tamagui-styled cross-platform components.
+4. **Web in Next.js + Solito** mounting screens from a shared `packages/screens` workspace.
+5. **Marketing site separately** in Next.js with regular React (no RNW).
+
+This stack scales from 2-engineer startups to 50-engineer product orgs.
+
+---
+
+## Key takeaways
+
+<Callout kind="info" title="What to remember">
+- **RNW maps RN primitives to the DOM** — `View` → `div`, `Text` → `span`, StyleSheet → CSS.
+- **Best for shared product UX** — productivity apps, dashboards, internal tools.
+- **Not a great fit for marketing sites** or anything where mobile and web UX diverge sharply.
+- **Two architectures**: Expo + RNW (mobile-first) or Next.js + Solito (web-first).
+- **Tamagui or Gluestack** for cross-platform styling with hover and media queries.
+- **Platform-suffix files** (.web.tsx, .native.tsx) handle the unavoidable divergences.
+- **Solito** unifies React Navigation and Next.js routing under one API.
+- **Share logic packages always; share UI when UX is genuinely shared.**
+</Callout>
+
+## Next steps
+
+→ Continue to [Emerging Trends](/docs/advanced-topics/emerging-trends) for what's next, or revisit [Monorepo & Code Sharing](/docs/advanced-topics/monorepo-code-sharing) for the workspace setup.

@@ -1,0 +1,300 @@
+---
+sidebar_position: 2
+title: Quality Tooling
+description: Deep dive into linting, formatting, type-checking, pre-commit hooks, and the automation that keeps codebases healthy
+---
+
+import {Callout, FeatureGrid, ComparisonCard} from '@site/src/components/Doc';
+
+# Quality Tooling
+
+<div className="module-info">
+  <div className="module-info-item">
+    <div className="label">Module</div>
+    <div className="value">10 of 13</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Duration</div>
+    <div className="value">3 Days</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Difficulty</div>
+    <div className="value">Intermediate</div>
+  </div>
+</div>
+
+## Why tooling is the first test
+
+The cheapest test is the one that runs **before code is even committed**. A lint rule catches a bug in 10ms; a unit test catches it in 5 seconds; a CI pipeline in 5 minutes; a user in 5 days.
+
+Quality tooling is the automation that stops bad code from reaching the next step. On a team of 10+ engineers, it's the difference between a clean diff and a 4-hour PR review.
+
+<Callout kind="tip" title="The compounding effect">
+Every lint rule you add runs **forever, on every keystroke, across every engineer**. A 30-minute investment in a rule saves years of aggregated review time. Invest in tooling like a library.
+</Callout>
+
+---
+
+## The quality pyramid
+
+<FeatureGrid
+  columns={3}
+  features={[
+    { icon: '🧱', title: 'Foundation — Types', description: 'TypeScript strict mode. Types catch entire bug classes at compile time (null, undefined, wrong shape).' },
+    { icon: '🔍', title: 'Middle — Linting', description: 'ESLint rules enforce patterns (no console, exhaustive deps, no unsafe any). Static analysis, no runtime cost.' },
+    { icon: '🎨', title: 'Surface — Formatting', description: 'Prettier. Stops the bike-shedding. Every PR looks the same.' },
+  ]}
+/>
+
+Each layer multiplies the others. Types without lint miss style issues. Lint without types misses logic. Formatting without either produces pretty bugs.
+
+---
+
+## TypeScript — strict or don't bother
+
+```json title="tsconfig.json — the settings that matter"
+{
+  "compilerOptions": {
+    "strict": true,                         // enables all 7 strict flags
+    "noUncheckedIndexedAccess": true,       // arr[0] typed as T | undefined
+    "noImplicitOverride": true,             // must say `override` explicitly
+    "noFallthroughCasesInSwitch": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "exactOptionalPropertyTypes": true,     // {x?: string} ≠ {x: string | undefined}
+    "forceConsistentCasingInFileNames": true,
+    "skipLibCheck": true,                   // speed; libs are their own problem
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "paths": {"@/*": ["./src/*"]}           // absolute imports
+  },
+  "include": ["src", "app"]
+}
+```
+
+<Callout kind="warning" title="The `any` escape hatch is a tax">
+Every `any` in a codebase is a gap in the type graph. A single `any` can propagate through 20 files and eliminate type checking in each. Ban it with `@typescript-eslint/no-explicit-any: 'error'` and use `unknown` when you truly don't know.
+</Callout>
+
+### Incremental adoption
+
+If you're migrating a legacy JS codebase:
+
+1. Rename `.js` → `.ts` one file at a time.
+2. Set `allowJs: true` during migration.
+3. Enable `strict: false` initially, flip each of the 7 flags as you clean them up.
+4. Use `// @ts-expect-error` sparingly — they become TODOs you can grep later.
+
+---
+
+## ESLint — automated code review
+
+```bash
+npm install -D eslint @typescript-eslint/parser @typescript-eslint/eslint-plugin \
+  eslint-plugin-react eslint-plugin-react-hooks eslint-plugin-react-native \
+  eslint-plugin-import eslint-config-prettier
+```
+
+```js title="eslint.config.js (flat config)"
+import js from '@eslint/js';
+import tseslint from 'typescript-eslint';
+import react from 'eslint-plugin-react';
+import reactHooks from 'eslint-plugin-react-hooks';
+import rn from 'eslint-plugin-react-native';
+import importPlugin from 'eslint-plugin-import';
+import prettier from 'eslint-config-prettier';
+
+export default [
+  js.configs.recommended,
+  ...tseslint.configs.recommendedTypeChecked,
+  {
+    plugins: {react, 'react-hooks': reactHooks, 'react-native': rn, import: importPlugin},
+    rules: {
+      'react-hooks/rules-of-hooks': 'error',
+      'react-hooks/exhaustive-deps': 'error',          // critical — catches stale closures
+      'react-native/no-inline-styles': 'warn',         // nudges toward StyleSheet
+      'react-native/no-unused-styles': 'warn',
+      '@typescript-eslint/no-explicit-any': 'error',
+      '@typescript-eslint/no-floating-promises': 'error', // forgotten awaits
+      '@typescript-eslint/no-misused-promises': 'error',
+      'import/order': ['error', {alphabetize: {order: 'asc'}}],
+      'no-console': ['warn', {allow: ['warn', 'error']}],
+    },
+  },
+  prettier,   // disables stylistic rules that would conflict with Prettier
+];
+```
+
+### The three rules that pay for themselves
+
+1. **`react-hooks/exhaustive-deps`** — catches stale closures in useEffect. The #1 source of "why does this state look wrong?" bugs.
+2. **`@typescript-eslint/no-floating-promises`** — errors on `someAsyncFn()` without await or .then. Catches forgotten awaits that silently swallow errors.
+3. **`import/order`** — stops "why does every PR touch import order?" review comments forever.
+
+---
+
+## Prettier — end the debate
+
+```json title=".prettierrc"
+{
+  "semi": true,
+  "singleQuote": true,
+  "trailingComma": "all",
+  "printWidth": 100,
+  "bracketSpacing": false,
+  "arrowParens": "avoid"
+}
+```
+
+The values don't matter; **consistency** matters. Commit the config, run `prettier --write .` once, and never argue about style in PR again.
+
+Add to `package.json`:
+
+```json
+{
+  "scripts": {
+    "format": "prettier --write .",
+    "lint": "eslint . --max-warnings 0",
+    "typecheck": "tsc --noEmit"
+  }
+}
+```
+
+---
+
+## Pre-commit hooks — the safety net
+
+Without automation, developers forget to run checks. With hooks, the commit **fails** until code is clean.
+
+```bash
+npm install -D husky lint-staged
+npx husky init
+```
+
+```json title="package.json"
+{
+  "lint-staged": {
+    "*.{ts,tsx}": ["eslint --fix --max-warnings 0", "prettier --write"],
+    "*.{json,md,mdx}": "prettier --write"
+  }
+}
+```
+
+```bash title=".husky/pre-commit"
+npx lint-staged
+```
+
+<Callout kind="tip" title="Pre-commit is for speed, CI is for correctness">
+Pre-commit hooks run only on staged files (fast). CI runs the full suite (thorough). You need both — pre-commit for developer feedback, CI for the ground truth.
+</Callout>
+
+---
+
+## Pre-push — typecheck before shipping
+
+Lint-staged is fast, but `tsc` is slow. Run the full typecheck + unit tests on pre-push, not pre-commit, so local dev stays snappy.
+
+```bash title=".husky/pre-push"
+npm run typecheck
+npm run test -- --changedSince=origin/main
+```
+
+---
+
+## Commitizen + Conventional Commits
+
+Standardizing commit messages enables **automated changelogs and semantic versioning**:
+
+```
+feat(cart): add apply-discount endpoint
+fix(auth): refresh token race condition
+docs(navigation): clarify deep link examples
+chore(deps): bump expo to 52
+```
+
+Tools:
+
+- **commitlint** — rejects messages that don't match the convention.
+- **commitizen** — guided prompt for writing them.
+- **standard-version** / **release-please** — auto-version and changelog from commits.
+
+---
+
+## Dependency hygiene
+
+<FeatureGrid
+  columns={2}
+  features={[
+    { icon: '🔄', title: 'Renovate or Dependabot', description: 'Automated PRs for dependency bumps. Group patch updates; review majors manually.' },
+    { icon: '🛡️', title: 'npm audit + Snyk', description: 'Fail CI on high/critical vulnerabilities. Don\'t ignore — either fix or document why.' },
+    { icon: '📉', title: 'depcheck + knip', description: 'Find unused dependencies and dead code. Trim the bundle and attack surface.' },
+    { icon: '📏', title: 'Bundle size budget', description: 'CI step that fails if bundle grows above N MB. bundlesize or size-limit.' },
+  ]}
+/>
+
+---
+
+## React-specific tooling
+
+- **`eslint-plugin-react-refresh`** — errors when HMR-breaking patterns ship (non-component exports from component files).
+- **`@tanstack/eslint-plugin-query`** — catches common TanStack Query mistakes.
+- **`react-native-testing-library/eslint`** — enforces query priorities (getByRole > getByText).
+- **`i18next-parser`** + **ESLint plugin** — validates translation keys at build time.
+
+---
+
+## Editor integration
+
+Don't make developers run npm scripts to see feedback. Integrate editor-side:
+
+```json title=".vscode/settings.json"
+{
+  "editor.formatOnSave": true,
+  "editor.defaultFormatter": "esbenp.prettier-vscode",
+  "editor.codeActionsOnSave": {
+    "source.fixAll.eslint": "explicit",
+    "source.organizeImports": "explicit"
+  },
+  "typescript.tsdk": "node_modules/typescript/lib",
+  "typescript.preferences.importModuleSpecifier": "non-relative"
+}
+```
+
+Check this file into the repo. New teammates get correct editor behavior on first clone.
+
+---
+
+## The Definition of Done — quality checklist
+
+Before any PR merges:
+
+- [ ] `tsc --noEmit` clean
+- [ ] `eslint --max-warnings 0` clean
+- [ ] `prettier --check` clean
+- [ ] `npm test` passing
+- [ ] Coverage thresholds met
+- [ ] Bundle size within budget
+- [ ] Dependencies audited (no high/critical CVEs)
+- [ ] Accessibility checks passing
+- [ ] i18n keys extracted
+
+Encode each step in CI. Block merge on failure.
+
+---
+
+## Key takeaways
+
+<Callout kind="info" title="What to remember">
+- **Quality tooling runs forever** — invest heavily once, benefit on every commit.
+- **TypeScript strict mode** is non-negotiable; ban `any` and `skipLibCheck: false` in app code.
+- **ESLint's exhaustive-deps, no-floating-promises, and import/order** pay for themselves in hours.
+- **Prettier ends style debates** — commit the config, run once, never argue again.
+- **Pre-commit for speed, pre-push for thoroughness, CI for ground truth.**
+- **Conventional commits** unlock auto-changelogs and semantic versioning.
+- **Bundle budgets and dependency audits** keep the app lean and safe.
+- **Encode the Definition of Done in CI** — if it's not automated, it won't happen consistently.
+</Callout>
+
+## Next steps
+
+→ Continue to [Unit Testing](/docs/testing-qa/unit-testing) for the testing pyramid, or [CI/CD Pipelines](/docs/publishing-deployment/cicd-pipelines) to automate the whole loop.

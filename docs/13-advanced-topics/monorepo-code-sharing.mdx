@@ -1,0 +1,327 @@
+---
+sidebar_position: 2
+title: Monorepo & Code Sharing
+description: Deep dive into monorepos for React Native - workspaces, shared packages, sharing code with web/Node, and the tradeoffs at scale
+---
+
+import {Callout, FeatureGrid, ComparisonCard, LibraryGrid} from '@site/src/components/Doc';
+
+# Monorepo & Code Sharing
+
+<div className="module-info">
+  <div className="module-info-item">
+    <div className="label">Module</div>
+    <div className="value">13 of 13</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Duration</div>
+    <div className="value">3 Days</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Difficulty</div>
+    <div className="value">Advanced</div>
+  </div>
+</div>
+
+## Why monorepos for mobile teams
+
+A modern product is rarely just an app. It's an app, a web client, a marketing site, a design system, an SDK, a backend, and a half-dozen internal tools — all sharing types, business logic, and brand. Multi-repo means **versioned coordination**: bump shared package, publish, update consumer, repeat × 6.
+
+Monorepos collapse that loop. **One commit, all consumers updated.** Type changes are caught at compile time across the whole graph. Shared logic actually gets shared instead of copied.
+
+<Callout kind="tip" title="When NOT to monorepo">
+If you have one app and no sister projects, skip the complexity. Monorepos pay off when **two or more deployable artifacts** share non-trivial code. Below that threshold, the tooling overhead exceeds the benefit.
+</Callout>
+
+---
+
+## The toolkit landscape
+
+<LibraryGrid columns={3} libraries={[
+  {name: 'pnpm workspaces', tagline: 'Fast, strict isolation', description: 'Hard-link node_modules; the default for new monorepos in 2026.', url: 'https://pnpm.io/workspaces', recommended: true},
+  {name: 'Yarn 4 workspaces', tagline: 'Mature with Constraints', description: 'Plug-n-play optional, Constraints API for enforcing version policies. Solid choice.', url: 'https://yarnpkg.com/features/workspaces'},
+  {name: 'Turborepo', tagline: 'Build orchestrator', description: "Vercel's task runner. Caches outputs, runs in parallel, pipes between tasks.", url: 'https://turbo.build/repo', recommended: true},
+  {name: 'Nx', tagline: 'Full monorepo platform', description: 'Generators, dependency graph viz, code-owned task runners. Great for larger orgs.', url: 'https://nx.dev'},
+  {name: 'Bazel', tagline: 'Google-scale builds', description: 'Hermetic, distributed, language-agnostic. Overkill below 100 engineers.', url: 'https://bazel.build'},
+  {name: 'Moon', tagline: 'Rust-based runner', description: 'Modern, fast, parallel, with project graph awareness.', url: 'https://moonrepo.dev'},
+]} />
+
+For most React Native teams: **pnpm + Turborepo** strikes the sweet spot of speed, simplicity, and ecosystem support.
+
+---
+
+## A canonical layout
+
+```
+my-org/
+├── apps/
+│   ├── mobile/              # React Native (Expo)
+│   ├── web/                 # Next.js
+│   └── api/                 # Node/NestJS backend
+├── packages/
+│   ├── ui/                  # Cross-platform components
+│   ├── core/                # Shared business logic, hooks, utils
+│   ├── api-client/          # Generated API SDK (OpenAPI / GraphQL)
+│   ├── design-tokens/       # Colors, spacing, typography
+│   └── eslint-config/       # Shared lint config
+├── tools/
+│   └── scripts/             # Build/release scripts
+├── package.json
+├── pnpm-workspace.yaml
+├── turbo.json
+└── tsconfig.base.json
+```
+
+```yaml title="pnpm-workspace.yaml"
+packages:
+  - 'apps/*'
+  - 'packages/*'
+```
+
+```json title="turbo.json"
+{
+  "tasks": {
+    "build": {"dependsOn": ["^build"], "outputs": ["dist/**"]},
+    "test": {"dependsOn": ["^build"], "outputs": ["coverage/**"]},
+    "lint": {},
+    "typecheck": {"dependsOn": ["^build"]}
+  }
+}
+```
+
+`^build` means "build this package's dependencies first". Turborepo computes the graph, parallelizes what's independent, caches outputs by content hash.
+
+---
+
+## Sharing TypeScript between RN and web — the central problem
+
+The dream: write a hook once, use it in mobile and web. The reality has nuances.
+
+### What's safely sharable
+
+<FeatureGrid
+  columns={3}
+  features={[
+    { icon: '✅', title: 'Pure TS logic', description: 'Validation, calculations, transformers, types, Zod schemas. Zero platform deps.' },
+    { icon: '✅', title: 'Hooks with state only', description: 'useReducer wrappers, custom selectors, business logic hooks. No DOM, no native.' },
+    { icon: '✅', title: 'API client', description: 'TanStack Query mutations/queries built on a shared fetch layer. Works everywhere.' },
+  ]}
+/>
+
+### What's tricky to share
+
+<FeatureGrid
+  columns={3}
+  features={[
+    { icon: '⚠️', title: 'Components', description: 'View vs div, StyleSheet vs CSS. Solvable with React Native Web (covered in next module).' },
+    { icon: '⚠️', title: 'Storage', description: 'AsyncStorage vs localStorage. Wrap in a shared interface; provide platform implementations.' },
+    { icon: '⚠️', title: 'Navigation', description: 'React Navigation vs Next router. Share the URL/state model, not the navigator code.' },
+  ]}
+/>
+
+---
+
+## The shared package pattern
+
+```json title="packages/core/package.json"
+{
+  "name": "@myorg/core",
+  "version": "0.0.0",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./storage": "./src/storage/index.ts"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0"
+  }
+}
+```
+
+```ts title="packages/core/src/storage/index.ts — interface only"
+export interface KVStorage {
+  getItem(key: string): Promise<string | null> | string | null;
+  setItem(key: string, value: string): Promise<void> | void;
+  removeItem(key: string): Promise<void> | void;
+}
+
+export function createCachedStore(storage: KVStorage) { /* shared logic */ }
+```
+
+```ts title="apps/mobile — supplies the RN implementation"
+import {MMKV} from 'react-native-mmkv';
+import {createCachedStore, type KVStorage} from '@myorg/core/storage';
+
+const mmkv = new MMKV();
+const storage: KVStorage = {
+  getItem: k => mmkv.getString(k) ?? null,
+  setItem: (k, v) => mmkv.set(k, v),
+  removeItem: k => mmkv.delete(k),
+};
+
+export const store = createCachedStore(storage);
+```
+
+```ts title="apps/web — supplies the localStorage implementation"
+import {createCachedStore, type KVStorage} from '@myorg/core/storage';
+
+const storage: KVStorage = {
+  getItem: k => window.localStorage.getItem(k),
+  setItem: (k, v) => window.localStorage.setItem(k, v),
+  removeItem: k => window.localStorage.removeItem(k),
+};
+
+export const store = createCachedStore(storage);
+```
+
+**Dependency injection over conditional imports.** Each app picks its concrete; the shared package stays platform-agnostic.
+
+---
+
+## Metro and pnpm — the gotcha
+
+Metro (RN's bundler) was designed before pnpm's symlink-based node_modules existed. Out of the box, Metro **doesn't follow the symlinks**. Two fixes:
+
+```js title="apps/mobile/metro.config.js"
+const {getDefaultConfig} = require('expo/metro-config');
+const path = require('path');
+const config = getDefaultConfig(__dirname);
+
+const workspaceRoot = path.resolve(__dirname, '../..');
+
+// Watch the entire monorepo for file changes
+config.watchFolders = [workspaceRoot];
+
+// Resolve modules from both app-local and root node_modules
+config.resolver.nodeModulesPaths = [
+  path.resolve(__dirname, 'node_modules'),
+  path.resolve(workspaceRoot, 'node_modules'),
+];
+
+// Force Metro to follow symlinks
+config.resolver.disableHierarchicalLookup = true;
+
+module.exports = config;
+```
+
+For pnpm specifically, set `node-linker=hoisted` in `.npmrc` if you hit unresolvable issues — trades isolation for compatibility.
+
+```ini title=".npmrc"
+node-linker=hoisted
+shamefully-hoist=true
+```
+
+---
+
+## TypeScript path aliases across the workspace
+
+```json title="tsconfig.base.json"
+{
+  "compilerOptions": {
+    "strict": true,
+    "moduleResolution": "bundler",
+    "baseUrl": ".",
+    "paths": {
+      "@myorg/core": ["packages/core/src"],
+      "@myorg/core/*": ["packages/core/src/*"],
+      "@myorg/ui": ["packages/ui/src"]
+    }
+  }
+}
+```
+
+Each app extends the base and adds its own paths. The IDE resolves cross-package imports immediately — no build step required.
+
+---
+
+## Versioning strategies
+
+<ComparisonCard
+  left={{
+    label: 'Synced',
+    title: 'Single version for all packages',
+    variant: 'neutral',
+    points: [
+      'All packages share one version (1.4.2)',
+      'Simple mental model',
+      'Every change bumps everything',
+      'Used by React, Babel, Next.js',
+    ],
+  }}
+  right={{
+    label: 'Independent',
+    title: 'Per-package versioning',
+    variant: 'neutral',
+    points: [
+      'Each package has its own version',
+      'Changesets-driven releases',
+      'Better for libraries published externally',
+      'More tooling (changesets, semantic-release)',
+    ],
+  }}
+/>
+
+For internal-only packages, simplicity wins — keep them on a single version and bump together. For public OSS releases, use **Changesets**:
+
+```bash
+npx @changesets/cli init
+# developer adds a changeset on each PR describing changes
+pnpm changeset version    # consumes changesets, bumps versions, writes changelogs
+pnpm changeset publish    # publishes to npm
+```
+
+---
+
+## CI for monorepos — only build what changed
+
+```yaml title=".github/workflows/ci.yml"
+- run: pnpm install
+- run: pnpm turbo run lint typecheck test --filter='[origin/main]'
+- run: pnpm turbo run build --filter='./apps/mobile' --filter='./apps/web'
+```
+
+Turborepo's `--filter` only runs tasks for packages that changed (or whose dependencies changed). On a 30-package monorepo, this turns 15-minute CIs into 90-second CIs.
+
+Pair with **remote caching** (Vercel, self-hosted) so a teammate's successful build skips the work for everyone else.
+
+---
+
+## Code generation — keep contracts in sync
+
+Auto-generate the API client from the backend schema:
+
+- **OpenAPI** → `openapi-typescript` for types + `openapi-fetch` for client
+- **GraphQL** → `graphql-codegen` produces typed hooks for TanStack Query / Apollo
+- **Protobuf** → `ts-proto` for gRPC-Web
+
+Generated files live in `packages/api-client/src/generated`. Backend changes ripple through type errors immediately, not in production.
+
+---
+
+## Common pitfalls
+
+- **Workspace package version mismatch** — pin React, RN, TS versions at the root; use pnpm overrides if needed.
+- **Different React versions across packages** — disastrous. The hooks Map breaks. Always one React.
+- **Native module duplication** — symlinks can cause two copies of `react-native` modules. Use the Metro config above and verify with `npx react-native config`.
+- **Slow installs** — pnpm helps; also use `--frozen-lockfile` in CI.
+
+---
+
+## Key takeaways
+
+<Callout kind="info" title="What to remember">
+- **Monorepo when 2+ deployable artifacts share code**, otherwise the tooling overhead exceeds the benefit.
+- **pnpm + Turborepo** is the default modern setup; Nx for larger orgs needing more structure.
+- **Apps in `apps/`, shared code in `packages/`** — clean boundary.
+- **Dependency-inject platform implementations** — shared packages stay platform-agnostic.
+- **Metro needs configuration** to follow symlinks and watch the workspace.
+- **TypeScript path aliases** make cross-package imports work without build steps in dev.
+- **One version of React** across the entire workspace, always.
+- **Filtered CI** with `--filter='[origin/main]'` only builds what changed.
+- **Codegen the API client** so contracts stay synced with the backend.
+</Callout>
+
+## Next steps
+
+→ Continue to [React Native Web](/docs/advanced-topics/react-native-web) to share components across mobile and web, or [Emerging Trends](/docs/advanced-topics/emerging-trends) for what's next.

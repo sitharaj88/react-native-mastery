@@ -1,0 +1,339 @@
+---
+sidebar_position: 2
+title: Security
+description: Deep dive into mobile security - secret storage, network hardening, anti-tampering, OWASP MASVS, and the threats unique to mobile
+---
+
+import {Callout, FeatureGrid, ComparisonCard} from '@site/src/components/Doc';
+
+# Security
+
+<div className="module-info">
+  <div className="module-info-item">
+    <div className="label">Module</div>
+    <div className="value">12 of 13</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Duration</div>
+    <div className="value">4 Days</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Difficulty</div>
+    <div className="value">Advanced</div>
+  </div>
+</div>
+
+## Why mobile security is different
+
+A web app runs on a server you control. A mobile app runs on a device the **attacker owns**. They can decompile the binary, hook your runtime, intercept your TLS, swap your APIs, and replay your requests. Every secret in your app is, in time, public.
+
+Security is therefore not "preventing attacks" — it's **raising the cost of attacks** above the value of attacking. The right baseline removes the easy 99% of threats.
+
+<Callout kind="tip" title="The mental model">
+Assume your app binary is **published source code**. Assume every API key in JS is **leaked the moment you ship**. Architecture must survive these assumptions; if it doesn't, you have a vulnerability waiting to be reported.
+</Callout>
+
+---
+
+## OWASP MASVS — the standard to measure against
+
+The **Mobile Application Security Verification Standard** defines tiered requirements:
+
+<FeatureGrid
+  columns={2}
+  features={[
+    { icon: 'L1', title: 'Standard security', description: 'Required for all apps. Secret storage, TLS, no logging of sensitive data, secure auth.' },
+    { icon: 'L2', title: 'Defense in depth', description: 'Apps with sensitive data (banking, health). Cert pinning, advanced auth, anti-tampering.' },
+    { icon: 'R', title: 'Resiliency against reverse engineering', description: 'High-value apps. Obfuscation, jailbreak/root detection, emulator detection, anti-debug.' },
+  ]}
+/>
+
+Map your app to the right tier. Most apps need L1; finance/health need L2; gambling/DRM need R.
+
+---
+
+## Secret storage — never use AsyncStorage for secrets
+
+<ComparisonCard
+  left={{
+    label: 'WRONG',
+    title: 'AsyncStorage / MMKV unencrypted',
+    variant: 'old',
+    points: [
+      'Plain JSON / SQLite on disk',
+      'Readable from any rooted/jailbroken device',
+      'Synced to iCloud / Android Auto Backup by default',
+      'Tokens, secrets, PII all exposed',
+    ],
+  }}
+  right={{
+    label: 'RIGHT',
+    title: 'OS Keychain / Keystore',
+    variant: 'new',
+    points: [
+      'Encrypted by hardware (Secure Enclave / TEE)',
+      'Protected by user passcode/biometric',
+      'Never synced to backup unless you opt in',
+      'Use react-native-keychain or expo-secure-store',
+    ],
+  }}
+/>
+
+```ts title="expo-secure-store — for tokens, secrets, anything sensitive"
+import * as SecureStore from 'expo-secure-store';
+
+await SecureStore.setItemAsync('refresh_token', token, {
+  keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,  // never iCloud-synced
+  requireAuthentication: true,                                     // biometric to read
+});
+
+const token = await SecureStore.getItemAsync('refresh_token');
+```
+
+```ts title="react-native-keychain — full control"
+import * as Keychain from 'react-native-keychain';
+
+await Keychain.setGenericPassword('user', token, {
+  accessControl: Keychain.ACCESS_CONTROL.BIOMETRY_CURRENT_SET,
+  accessible: Keychain.ACCESSIBLE.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
+  authenticationPrompt: {title: 'Unlock'},
+});
+```
+
+`BIOMETRY_CURRENT_SET` invalidates the entry if the user adds/removes a face/finger — protects against someone enrolling their own biometric on a stolen device.
+
+---
+
+## API keys — the universal mistake
+
+**Public API keys are not secrets.** Firebase web config, Sentry DSN, Mapbox tokens, Stripe publishable keys — these are designed to be embedded.
+
+**Private API keys** (server-side service accounts, Stripe secret keys, AWS credentials) **must never** be in your bundle. The only safe pattern:
+
+```
+[Mobile app] → [Your backend] → [Third-party API with secret key]
+```
+
+Your backend holds the secret. The mobile app never sees it. If the third-party API doesn't support backend proxying, find a different vendor.
+
+<Callout kind="warning" title="Reverse-engineering is trivial">
+Any attacker can extract strings from a `.ipa` or `.apk` in seconds with `strings`, `apktool`, or `jadx`. There is no obfuscation that meaningfully hides a string. Treat the bundle as public.
+</Callout>
+
+---
+
+## TLS — and why HTTPS isn't enough
+
+Default TLS protects against passive eavesdropping. It does **not** protect against:
+
+- A user's corporate proxy with a custom root CA installed.
+- A compromised public Wi-Fi with a malicious hotspot.
+- An attacker who tricks the user into installing a profile on their phone.
+
+For high-value apps, **certificate pinning** ensures the app only trusts your specific certificate, regardless of the device's CA store.
+
+```ts
+// react-native-ssl-pinning or custom native config
+import {fetch} from 'react-native-ssl-pinning';
+
+await fetch('https://api.bank.com/login', {
+  method: 'POST',
+  sslPinning: {certs: ['cert-2026', 'cert-2027']},  // bundled in app
+  body: JSON.stringify({...}),
+});
+```
+
+**Always pin multiple certs** — current + next year's — so rotation doesn't brick the app. Plan a 6-month overlap for OTA-updatable pin rotation.
+
+---
+
+## Authentication — patterns and pitfalls
+
+### Token storage
+
+- Access token (short-lived, &lt;15 min) → memory only.
+- Refresh token (long-lived) → SecureStore / Keychain with biometric protection.
+- **Never** store passwords. Authenticate, get tokens, discard the password.
+
+### Refresh flows
+
+```ts title="Single-flight refresh"
+let refreshing: Promise<string> | null = null;
+
+async function getValidToken(): Promise<string> {
+  if (accessToken && !isExpired(accessToken)) return accessToken;
+  if (!refreshing) refreshing = doRefresh().finally(() => { refreshing = null; });
+  return refreshing;
+}
+```
+
+Multiple concurrent requests would otherwise fire multiple refreshes — wasting backend cycles and risking refresh-token rotation conflicts.
+
+### Logout
+
+Logout must:
+
+1. Clear access token from memory.
+2. Delete refresh token from secure storage.
+3. Call backend `/logout` to revoke the refresh token server-side.
+4. Clear app caches (TanStack Query, persisted state).
+5. Reset navigation to the auth flow.
+
+Otherwise tokens persist after the user thinks they've logged out.
+
+---
+
+## Code injection and runtime tampering
+
+### Frida and Objection
+
+Attackers use **Frida** to hook your JS runtime, change behavior, replay endpoints, or extract decrypted secrets at runtime. Mitigations:
+
+- **Detect Frida ports** (default 27042) and refuse to run.
+- **Detect debugger attach** at startup.
+- Libraries: **`react-native-jailbreak-detection`**, **`react-native-device-info`** + custom checks.
+
+```ts
+import JailMonkey from 'jail-monkey';
+
+if (JailMonkey.isJailBroken() || JailMonkey.canMockLocation() || JailMonkey.isDebuggedMode()) {
+  // L2 apps: warn + restrict sensitive features
+  // L3 apps: refuse to launch
+}
+```
+
+<Callout kind="warning" title="Don't be hostile to legitimate users">
+Many developers and security researchers root/jailbreak their personal devices. Refusing to run frustrates them. For most apps, **degrade gracefully** (block sensitive flows, allow read-only) instead of hard-blocking.
+</Callout>
+
+### Anti-tampering
+
+Verify your binary hasn't been modified:
+
+- **iOS** — App Store DRM and the kernel signature check provide baseline protection.
+- **Android** — Play Integrity API (replaces SafetyNet, deprecated 2024) cryptographically attests the device + app integrity.
+
+```ts
+import {requestIntegrityCheck} from 'react-native-google-play-integrity';
+
+const verdict = await requestIntegrityCheck({
+  nonce: serverGeneratedNonce,
+  cloudProjectNumber: 123456789,
+});
+// Send verdict to backend for verification
+```
+
+---
+
+## Code obfuscation
+
+Hermes already compiles JS to bytecode, raising the bar slightly. For more:
+
+- **Hermes** — bytecode is harder to read than minified JS but still reversible with effort.
+- **`obfuscator-io-metro-plugin`** — string encryption, control-flow flattening. Cost: bigger bundle, slower JS.
+- **iOS / Android** — ProGuard / R8 (Android) and Swift native compilation already obfuscate platform code.
+
+Don't expect obfuscation to stop a determined attacker. It buys time, not security.
+
+---
+
+## Logging and crash reporting
+
+```ts
+// WRONG — leaks PII to Sentry/Crashlytics
+log.info('Login attempt', {email, password});
+
+// RIGHT — log identifiers, not secrets
+log.info('Login attempt', {userId: hash(email)});
+```
+
+Configure crash reporters to scrub fields:
+
+```ts
+Sentry.init({
+  beforeSend: event => {
+    if (event.request?.headers?.Authorization) delete event.request.headers.Authorization;
+    return event;
+  },
+});
+```
+
+Same for breadcrumbs — TanStack Query, Axios interceptors, navigation events all leak data by default. Add scrubbers.
+
+---
+
+## Backups and snapshots
+
+iOS encrypts iCloud backups. Android Auto Backup is on by default and may upload your app data unencrypted unless you opt out:
+
+```xml title="AndroidManifest.xml"
+<application
+  android:allowBackup="false"
+  android:fullBackupContent="false">
+```
+
+For sensitive data (financial, health), set both. Users will lose data on reinstall, but secrets stay on-device.
+
+iOS snapshots: when the app is backgrounded, iOS captures a screenshot for the app switcher. **Hide sensitive content** during background:
+
+```ts
+import {AppState} from 'react-native';
+
+useEffect(() => {
+  const sub = AppState.addEventListener('change', state => {
+    setShowOverlay(state !== 'active');  // cover sensitive content with a logo
+  });
+  return () => sub.remove();
+}, []);
+```
+
+---
+
+## Privacy: tracking, analytics, App Tracking Transparency
+
+iOS 14.5+ requires the ATT prompt before any cross-app tracking (IDFA, fingerprinting). Android has Privacy Sandbox in beta; expect similar prompts soon.
+
+```ts
+import {requestTrackingPermissionsAsync, getTrackingPermissionsAsync} from 'expo-tracking-transparency';
+
+const {status} = await requestTrackingPermissionsAsync();
+if (status === 'granted') initAdSDK();
+```
+
+Beyond the prompt: **declare every data type** in the App Privacy / Data Safety form. Misrepresentation is grounds for removal.
+
+---
+
+## OWASP MASVS quick checklist
+
+- [ ] Secrets in OS keychain, never AsyncStorage
+- [ ] No private API keys in the bundle
+- [ ] TLS for all network calls; cert pinning for L2+
+- [ ] Token refresh single-flighted, refresh tokens revoked on logout
+- [ ] Crash reports scrub PII and auth headers
+- [ ] Android: `allowBackup="false"` for sensitive apps
+- [ ] iOS: background overlay covers sensitive screens
+- [ ] Jailbreak/root detection for L2+ (degrade, don't block, by default)
+- [ ] Play Integrity / App Attest for high-value flows
+- [ ] ATT prompt before cross-app tracking
+- [ ] Privacy declarations match actual behavior
+
+---
+
+## Key takeaways
+
+<Callout kind="info" title="What to remember">
+- **Treat your bundle as public** — anything in JS is leaked the moment you ship.
+- **Secrets belong in the OS keychain** (SecureStore / Keychain), never AsyncStorage.
+- **Private API keys never go in the app** — proxy through your backend.
+- **Cert-pin for high-value apps**, with multiple pins and OTA-rotatable.
+- **Single-flight token refresh**, revoke on logout, never store passwords.
+- **Crash reporters leak data by default** — configure scrubbers.
+- **Disable Android Auto Backup** for sensitive apps; cover snapshots on iOS background.
+- **Detect jailbreak / Play Integrity** — degrade gracefully, don't user-hostile-block.
+- **OWASP MASVS** is the standard — pick your tier, audit against the checklist.
+</Callout>
+
+## Next steps
+
+→ Continue to [Operations](/docs/publishing-deployment/operations) for monitoring and incident response, or revisit [Authentication](/docs/firebase-backend/authentication) for the auth implementation patterns.

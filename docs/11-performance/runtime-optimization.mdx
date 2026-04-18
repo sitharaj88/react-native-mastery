@@ -1,0 +1,310 @@
+---
+sidebar_position: 2
+title: Runtime Optimization
+description: Deep dive into RN runtime performance - bundle size, Hermes, memory leaks, startup time, and native profiling tools
+---
+
+import {Callout, FeatureGrid, ComparisonCard} from '@site/src/components/Doc';
+
+# Runtime Optimization
+
+<div className="module-info">
+  <div className="module-info-item">
+    <div className="label">Module</div>
+    <div className="value">11 of 13</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Duration</div>
+    <div className="value">1 Week</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Difficulty</div>
+    <div className="value">Advanced</div>
+  </div>
+</div>
+
+## Performance beyond React
+
+Once you've applied React-level optimizations (memoization, virtualization, split contexts), the remaining wins come from the **runtime**: the JavaScript engine, the bundle it loads, the memory it uses, and the native threads around it.
+
+This module covers the knobs below React — the ones that separate good apps from apps that feel native.
+
+---
+
+## Hermes — the engine that matters
+
+Hermes is Meta's JavaScript engine built specifically for React Native. Since RN 0.70 it's the **default**. You almost always want it on.
+
+<ComparisonCard
+  left={{
+    label: 'JSC (legacy)',
+    title: 'JavaScriptCore',
+    variant: 'old',
+    points: [
+      'General-purpose engine originally from Safari',
+      'Slower cold start',
+      'Larger memory footprint',
+      'Parses source at launch',
+      'Used only if Hermes disabled',
+    ],
+  }}
+  right={{
+    label: 'Hermes',
+    title: 'Default in RN 0.70+',
+    variant: 'new',
+    points: [
+      'Purpose-built for RN',
+      'Ships precompiled bytecode — no parse at launch',
+      '30–40% faster cold start on mid-tier Android',
+      'Smaller APK/IPA',
+      'Built-in Chrome DevTools protocol debugger',
+    ],
+  }}
+/>
+
+Verify it's on: in `android/app/build.gradle` look for `hermesEnabled: true`; in `ios/Podfile` look for `:hermes_enabled => true`. Expo projects have it on by default.
+
+---
+
+## Bundle size — smaller is faster
+
+Every KB of JS must be shipped, downloaded, parsed, and loaded into memory. Trim aggressively.
+
+### Analyze what you're shipping
+
+```bash
+# For bare RN
+npx react-native bundle --platform ios --dev false --entry-file index.js \
+  --bundle-output ./main.jsbundle --sourcemap-output ./main.map
+npx react-native-bundle-visualizer
+```
+
+```bash
+# For Expo
+npx expo export
+npx expo-atlas ./dist
+```
+
+You'll see a treemap of every package. Things to hunt for:
+
+- **Duplicate libs** — two versions of lodash, two of moment. Check `npm dedupe`.
+- **Whole-library imports** — `import _ from 'lodash'` pulls everything. Use `import debounce from 'lodash/debounce'`.
+- **Giant libraries with small surfaces** — moment (300KB) vs date-fns (tree-shakeable) vs dayjs (6KB).
+- **Polyfills you don't need** — check Babel's `targets` config.
+
+<Callout kind="tip" title="The Moment.js trap">
+Many RN apps ship 300KB of moment.js to format a date. Replace with [dayjs](https://day.js.org/) (6KB, same API) or [date-fns](https://date-fns.org/) (tree-shakeable). Single biggest bundle win in most audits.
+</Callout>
+
+### inlineRequires — lazy module loading
+
+```js title="metro.config.js"
+module.exports = {
+  transformer: {
+    getTransformOptions: async () => ({
+      transform: {experimentalImportSupport: false, inlineRequires: true},
+    }),
+  },
+};
+```
+
+With `inlineRequires`, Metro rewrites `require('heavyLib')` to execute **only when first used**, not at startup. Big cold-start wins when you have screens that load optional features.
+
+---
+
+## Cold start — the first 2 seconds
+
+Cold start budget on mid-tier Android: **< 2000ms** from tap to interactive. Track every millisecond.
+
+### Measure it
+
+```ts
+import {InteractionManager} from 'react-native';
+
+const start = performance.now();
+
+// Inside your root App component:
+useEffect(() => {
+  InteractionManager.runAfterInteractions(() => {
+    const total = performance.now() - start;
+    logColdStart(total);
+  });
+}, []);
+```
+
+Send the measurement to Sentry/Firebase Performance Monitoring. Track p50, p75, p95 — the tail matters more than the median.
+
+### Where cold start time goes
+
+<FeatureGrid
+  columns={2}
+  features={[
+    { icon: '📦', title: 'JS parse + eval', description: 'Biggest chunk on JSC, small on Hermes thanks to bytecode. Trim bundle size to shrink further.' },
+    { icon: '🧩', title: 'Module initialization', description: 'Every import with top-level side effects runs at boot. Lazy-load heavy SDKs (analytics, feature flags).' },
+    { icon: '💾', title: 'Storage reads', description: 'Auth state, feature flags, user prefs. MMKV (sync, µs) beats AsyncStorage (async, ms).' },
+    { icon: '🎨', title: 'Font / asset loading', description: 'Custom fonts block text rendering. Preload before splash dismisses.' },
+  ]}
+/>
+
+### Lazy-load non-critical providers
+
+```tsx title="❌ Initializes Sentry, Mixpanel, feature flags at boot"
+<Sentry.Provider>
+  <MixpanelProvider>
+    <FeatureFlagsProvider>
+      <App />
+    </FeatureFlagsProvider>
+  </MixpanelProvider>
+</Sentry.Provider>
+```
+
+```tsx title="✅ Boot with the minimum; initialize the rest async"
+useEffect(() => {
+  requestIdleCallback(() => {
+    Sentry.init({...});
+    Mixpanel.init({...});
+    FeatureFlags.load();
+  });
+}, []);
+```
+
+---
+
+## Memory — the silent killer
+
+Mobile OSes kill apps that use too much memory. Symptoms: crashes with no error, app restarting from scratch after being backgrounded, black screens on low-end devices.
+
+### Common leaks in RN apps
+
+<FeatureGrid
+  columns={2}
+  features={[
+    { icon: '📡', title: 'Subscriptions not cleaned up', description: 'NetInfo, geolocation watchers, Firebase listeners accumulated. Always return cleanup from useEffect.' },
+    { icon: '🖼️', title: 'Images held in memory', description: 'Large bitmaps cached without eviction. Use expo-image which bounds memory cache by size.' },
+    { icon: '⏱️', title: 'Timers on unmounted components', description: 'setInterval without clearInterval in cleanup continues firing; closures keep component trees alive.' },
+    { icon: '🔗', title: 'Ref cycles with native modules', description: 'Sensor refs, map refs, camera refs — release explicitly on unmount.' },
+  ]}
+/>
+
+```tsx title="The useEffect hygiene that prevents 90% of leaks"
+useEffect(() => {
+  const sub = emitter.addListener('data', handler);
+  const id = setInterval(poll, 5000);
+
+  return () => {
+    sub.remove();
+    clearInterval(id);
+  };
+}, [dep]);
+```
+
+### Hunt leaks with tools
+
+- **Xcode Instruments (iOS)** — Leaks + Allocations templates. See exactly which object class is growing.
+- **Android Studio Profiler** — Memory profiler with heap dumps.
+- **Flipper / React Native DevTools Memory tab** — per-component heap snapshots.
+- **MemoryWarning handler** — log when `RCTMemoryNotification` fires; correlate with your app state.
+
+---
+
+## Images — the #1 memory consumer
+
+A 4000×3000 photo at 32-bit color is **48MB in memory** even if the file on disk is 2MB. A feed with 20 of these is an OOM waiting to happen.
+
+### Rules that prevent image OOMs
+
+1. **Never load full-resolution source images.** Generate thumbnails server-side or via a CDN like Cloudinary/imgix.
+2. **Request sized images** — `https://cdn.example.com/photo.jpg?w=400&h=400`.
+3. **Use expo-image** — it has a bounded memory cache, a disk cache, transitions, and placeholders out of the box.
+4. **Set explicit dimensions** — prevents reflow and tells the decoder how big to decompress.
+
+```tsx
+import {Image} from 'expo-image';
+
+<Image
+  source={{uri: product.thumbnailUrl}}  // 400x400, not 4000x3000
+  style={{width: 160, height: 160}}
+  placeholder={product.blurhash}         // instant visual feedback
+  contentFit="cover"
+  transition={200}
+/>
+```
+
+---
+
+## Network — fewer, smaller, smarter
+
+Network is the slowest dependency. Optimize in three dimensions:
+
+<FeatureGrid
+  columns={3}
+  features={[
+    { icon: '🎯', title: 'Fewer requests', description: 'Batch calls; dedupe with TanStack Query; use GraphQL for relational fetches.' },
+    { icon: '📦', title: 'Smaller payloads', description: 'Only request fields you need; enable gzip/brotli; use CDN for images and assets.' },
+    { icon: '🧠', title: 'Smarter caching', description: 'staleTime to avoid refetching; background refresh to keep UI instant; offline persister for offline-first.' },
+  ]}
+/>
+
+---
+
+## Release builds only — dev is misleading
+
+**Never profile a dev build for performance decisions.** Dev mode:
+
+- Disables Hermes bytecode optimizations.
+- Includes React strict-mode double-renders.
+- Ships the DevTools runtime.
+- Logs warnings that block the JS thread.
+
+Run `npx expo run:ios --configuration Release` or `npx react-native run-android --variant=release` before measuring anything.
+
+---
+
+## ANR and freeze monitoring
+
+**ANR (Android Not Responding)**: the UI thread is blocked > 5 seconds. Triggers the system dialog asking to kill your app. Common causes:
+
+- Huge synchronous storage read on boot.
+- Synchronous bridge call to a native module that blocks.
+- Runaway JS task hogging the UI thread (rare with new arch).
+
+**iOS equivalent**: watchdog kills if app doesn't launch in ~20s or respond in ~10s.
+
+Monitor in production:
+
+- **Firebase Crashlytics** — reports ANRs automatically on Android.
+- **Sentry** — has "app not responding" detection on iOS.
+
+---
+
+## Battery — the invisible UX
+
+Users notice when your app drains battery. The culprits:
+
+<FeatureGrid
+  columns={2}
+  features={[
+    { icon: '📍', title: 'High-accuracy GPS', description: 'Use significant location changes or geofencing where possible; switch to high-accuracy only when needed.' },
+    { icon: '🔁', title: 'Polling instead of push', description: 'Replace client polling with push notifications or WebSocket subscriptions.' },
+    { icon: '📺', title: 'Videos auto-playing off-screen', description: 'Pause when not visible; muted autoplay in feeds should suspend on scroll.' },
+    { icon: '📡', title: 'Keeping radio awake', description: 'Batch network requests; the radio stays on for ~20s after each request regardless of size.' },
+  ]}
+/>
+
+---
+
+## Key takeaways
+
+<Callout kind="info" title="What to remember">
+- **Hermes is the default** — verify it's on, enjoy faster cold start and smaller bundles.
+- **Analyze your bundle** — swap moment for dayjs; dedupe; use per-function imports from lodash.
+- **Lazy-load non-critical providers**; defer SDK initialization to after interactive.
+- **Clean up every subscription** in `useEffect` return; unbounded listeners are the #1 leak.
+- **Size images server-side** and use expo-image's bounded caches.
+- **Never profile dev builds** — Release config only.
+- **Monitor ANRs and battery** in production — crashes aren't the only bad outcome.
+</Callout>
+
+## Next steps
+
+→ Continue to [Operations](/docs/publishing-deployment/operations) for monitoring, alerting, and post-launch performance tracking.

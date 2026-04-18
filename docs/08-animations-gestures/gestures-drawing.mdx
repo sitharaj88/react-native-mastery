@@ -1,0 +1,318 @@
+---
+sidebar_position: 2
+title: Gestures & Drawing
+description: Deep dive into React Native Gesture Handler, gesture composition, SVG drawing, Skia canvas, and building custom interactive surfaces
+---
+
+import {Diagram, AnimationThreadDiagram, Callout, ComparisonCard, FeatureGrid} from '@site/src/components/Doc';
+
+# Gestures & Drawing
+
+<div className="module-info">
+  <div className="module-info-item">
+    <div className="label">Module</div>
+    <div className="value">8 of 13</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Duration</div>
+    <div className="value">5 Days</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Difficulty</div>
+    <div className="value">Advanced</div>
+  </div>
+</div>
+
+## Why gestures feel different in native apps
+
+Native apps feel "alive" because their gestures are **continuous and physical**. A swipe doesn't snap between states — it tracks your finger pixel-for-pixel, then settles via spring physics. A scroll in iOS obeys momentum and bounce. Every interaction is directly responsive.
+
+On React Native, achieving this requires one library: **`react-native-gesture-handler`** (RNGH). It moves gesture processing onto the **UI thread**, where Android/iOS gesture systems live natively.
+
+<Callout kind="tip" title="The non-negotiable rule">
+Never use the built-in `PanResponder` for anything non-trivial. It runs on the JS thread and drops frames the moment JS is busy. Gesture Handler is effectively mandatory for production apps.
+</Callout>
+
+---
+
+## The thread story, again
+
+<Diagram title="Gestures on the UI thread" caption="RNGH captures touches natively. Reanimated worklets read them on the UI thread. Shared values animate without crossing to JS until the gesture completes.">
+  <AnimationThreadDiagram />
+</Diagram>
+
+- Touch events originate on the **UI thread** (where the native gesture recognizers live).
+- RNGH exposes them to a **worklet** that also runs on the UI thread.
+- The worklet updates **shared values** directly; the animation continues at 60/120 fps regardless of JS workload.
+- JS is only notified on **terminal events** (onEnd) via `runOnJS`.
+
+This is the only architecture that achieves consistent smoothness.
+
+---
+
+## Installing RNGH
+
+```bash
+npm install react-native-gesture-handler react-native-reanimated
+```
+
+Wrap your root in `GestureHandlerRootView`:
+
+```tsx title="App.tsx"
+import {GestureHandlerRootView} from 'react-native-gesture-handler';
+
+export default function App() {
+  return (
+    <GestureHandlerRootView style={{flex: 1}}>
+      <NavigationContainer>{/* ... */}</NavigationContainer>
+    </GestureHandlerRootView>
+  );
+}
+```
+
+---
+
+## The gesture types
+
+<FeatureGrid
+  columns={3}
+  features={[
+    { icon: '👆', title: 'Tap', description: 'Single touch and release within a time/distance threshold. Supports count (double-tap) and hit slop.' },
+    { icon: '✋', title: 'Pan', description: 'Drag. Tracks translationX/Y and velocity. The foundation of swipe-to-dismiss, drawers, image dragging.' },
+    { icon: '🤏', title: 'Pinch', description: 'Two-finger zoom. Scale factor. Image viewers, maps.' },
+    { icon: '🔄', title: 'Rotation', description: 'Two-finger rotation in radians. Rotatable images, 3D object manipulation.' },
+    { icon: '📍', title: 'Long Press', description: 'Touch held beyond a threshold. Context menus, drag-to-reorder handles.' },
+    { icon: '🏁', title: 'Fling', description: 'Quick directional swipe detection. Swipe gestures on cards, navigation transitions.' },
+  ]}
+/>
+
+### Basic gesture
+
+```tsx
+import {Gesture, GestureDetector} from 'react-native-gesture-handler';
+import Animated, {useSharedValue, useAnimatedStyle, withSpring} from 'react-native-reanimated';
+
+export function Draggable() {
+  const tx = useSharedValue(0);
+  const ty = useSharedValue(0);
+  const startX = useSharedValue(0);
+  const startY = useSharedValue(0);
+
+  const pan = Gesture.Pan()
+    .onStart(() => {
+      // Save starting point so we can add translation to it
+      startX.value = tx.value;
+      startY.value = ty.value;
+    })
+    .onUpdate(e => {
+      tx.value = startX.value + e.translationX;
+      ty.value = startY.value + e.translationY;
+    })
+    .onEnd(() => {
+      tx.value = withSpring(0);
+      ty.value = withSpring(0);
+    });
+
+  const style = useAnimatedStyle(() => ({
+    transform: [{translateX: tx.value}, {translateY: ty.value}],
+  }));
+
+  return (
+    <GestureDetector gesture={pan}>
+      <Animated.View style={[{width: 100, height: 100, backgroundColor: '#4F46E5'}, style]} />
+    </GestureDetector>
+  );
+}
+```
+
+---
+
+## Gesture composition — the real power
+
+Multiple gestures rarely work in isolation. RNGH gives three composition primitives.
+
+### Simultaneous — both gestures run at once
+
+Classic use: an image viewer where you can pan **and** pinch at the same time.
+
+```ts
+const pinch = Gesture.Pinch().onUpdate(e => { scale.value = e.scale; });
+const pan   = Gesture.Pan().onUpdate(e => { tx.value = e.translationX; ty.value = e.translationY; });
+
+const composed = Gesture.Simultaneous(pinch, pan);
+```
+
+### Race — whichever activates first wins
+
+Use when gestures are mutually exclusive: swipe-to-dismiss vs tap.
+
+```ts
+const tap = Gesture.Tap().onEnd(() => navigate());
+const swipe = Gesture.Pan().activeOffsetY(20).onEnd(() => dismiss());
+const composed = Gesture.Race(swipe, tap);
+```
+
+### Exclusive — priority ordering
+
+```ts
+// Try the double-tap first; if not detected, fall back to single tap
+const double = Gesture.Tap().numberOfTaps(2).onEnd(() => zoomIn());
+const single = Gesture.Tap().onEnd(() => showControls());
+const composed = Gesture.Exclusive(double, single);
+```
+
+### Activation thresholds — the polish detail
+
+`.activeOffsetX([-20, 20])` means the pan only activates after 20px of horizontal movement. Critical when a pan lives inside a ScrollView — without the threshold, vertical scrolls accidentally trigger horizontal pans.
+
+```ts
+Gesture.Pan()
+  .activeOffsetX([-10, 10])      // pan activates after 10px horizontal
+  .failOffsetY([-5, 5])          // fails if vertical moves > 5px first
+  .onUpdate(...);
+```
+
+---
+
+## Swipeable list items — a recipe
+
+```tsx
+import ReanimatedSwipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
+
+function renderRightActions() {
+  return (
+    <Pressable onPress={deleteItem} style={{width: 80, backgroundColor: 'red', justifyContent: 'center'}}>
+      <Text style={{color: '#fff', textAlign: 'center'}}>Delete</Text>
+    </Pressable>
+  );
+}
+
+<ReanimatedSwipeable renderRightActions={renderRightActions}>
+  <MessageRow message={msg} />
+</ReanimatedSwipeable>
+```
+
+ReanimatedSwipeable handles the complex math for you: the row translates as you drag, reveals the action, snaps back on release if not past a threshold.
+
+---
+
+## Drawing — three tools, three purposes
+
+<ComparisonCard
+  left={{
+    label: 'react-native-svg',
+    title: 'Declarative vector graphics',
+    variant: 'new',
+    points: [
+      'SVG elements as React components',
+      'Perfect for icons, illustrations, charts',
+      'Styleable, animatable via Reanimated',
+      'Static performance; not for heavy motion',
+      'Reads / writes standard SVG files',
+    ],
+  }}
+  right={{
+    label: 'react-native-skia',
+    title: 'GPU-accelerated canvas',
+    variant: 'new',
+    points: [
+      'Full 2D GPU canvas (the engine behind Flutter)',
+      'Paths, shaders, gradients, filters, blurs',
+      'Real-time drawing at 60fps',
+      'Ideal for games, visualizers, whiteboards',
+      'Bigger binary size, but enormous power',
+    ],
+  }}
+/>
+
+### SVG — the easy win
+
+```tsx
+import Svg, {Circle, Path, LinearGradient, Stop, Defs} from 'react-native-svg';
+
+<Svg width={120} height={120} viewBox="0 0 100 100">
+  <Defs>
+    <LinearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <Stop offset="0" stopColor="#4F46E5" />
+      <Stop offset="1" stopColor="#06B6D4" />
+    </LinearGradient>
+  </Defs>
+  <Circle cx="50" cy="50" r="40" fill="url(#g)" />
+  <Path d="M30 50 L45 65 L70 35" stroke="#fff" strokeWidth="4" fill="none" />
+</Svg>
+```
+
+### Skia — when you need a canvas
+
+```tsx
+import {Canvas, Circle, Group, useValue, useTiming, Easing} from '@shopify/react-native-skia';
+
+function Pulse() {
+  const r = useValue(20);
+  useTiming(r, {to: 60, loop: true, yoyo: true, easing: Easing.inOut(Easing.quad)});
+  return (
+    <Canvas style={{flex: 1}}>
+      <Group>
+        <Circle cx={100} cy={100} r={r} color="#4F46E5" />
+      </Group>
+    </Canvas>
+  );
+}
+```
+
+Skia is how modern RN apps ship effects that used to require Lottie: shaders, blurs, Gaussian filters, custom text rendering, data-viz. It's the most impressive tool in the RN toolbox.
+
+---
+
+## Accessibility — don't forget the keyboard/screen-reader path
+
+Every gesture-driven interaction needs an accessible equivalent:
+
+- **Swipe-to-delete** → also expose a "Delete" button via accessibility actions.
+- **Pinch-to-zoom** → buttons for + / - alongside.
+- **Drag-to-reorder** → accessibility actions "move up" and "move down".
+
+```tsx
+<Pressable
+  accessible
+  accessibilityLabel="Message from Alice"
+  accessibilityActions={[
+    {name: 'delete', label: 'Delete message'},
+    {name: 'reply', label: 'Reply'},
+  ]}
+  onAccessibilityAction={event => {
+    if (event.nativeEvent.actionName === 'delete') deleteMessage();
+    if (event.nativeEvent.actionName === 'reply') reply();
+  }}>
+  {/* ... */}
+</Pressable>
+```
+
+VoiceOver and TalkBack users can swipe through actions and double-tap to execute — exactly the same operations as gesture users.
+
+---
+
+## Debugging gestures
+
+- **Gesture Handler's `enabled: __DEV__`** on a debug overlay shows active gesture regions.
+- **Reanimated Inspector** (DevTools) lists shared values and their current numbers.
+- **console.log inside a worklet** goes through `runOnJS` — avoid in hot paths; toggle with a flag.
+- **Test on slow devices.** Silicon M3 Max makes everything look fine; your users have a 4-year-old Pixel.
+
+---
+
+## Key takeaways
+
+<Callout kind="info" title="What to remember">
+- **RNGH is effectively mandatory** — the built-in PanResponder is obsolete for production.
+- **Gestures run on the UI thread** via worklets and shared values; JS is untouched until terminal events.
+- **Compose with Simultaneous, Race, and Exclusive** — real interactions are combinations.
+- **`activeOffsetX/failOffsetY`** prevent accidental activations inside scrollable surfaces.
+- **`react-native-svg`** for vector illustrations and icons; **`react-native-skia`** for canvas-grade effects.
+- **Every gesture needs an accessibility alternative** — actions or visible buttons.
+- **Test on mid-tier Android** — gestures must feel perfect on real hardware, not just flagships.
+</Callout>
+
+## Next steps
+
+→ Revisit [Animations](/docs/animations-gestures/animations) for Reanimated patterns that pair with these gestures.

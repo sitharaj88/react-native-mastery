@@ -1,0 +1,330 @@
+---
+sidebar_position: 1
+title: Architecture Overview
+description: Deep dive into application architecture - layered design, separation of concerns, dependency direction, and the architectures that scale
+---
+
+import {Diagram, ArchDiagram, Callout, FeatureGrid, ComparisonCard} from '@site/src/components/Doc';
+
+# Architecture Overview
+
+## Why architecture is the leverage point
+
+Two apps with the same features, the same designers, and the same engineers can have wildly different lifespans. The difference is rarely the framework choice. It's how the code is **organized**: what depends on what, where the seams are, where new features attach, what's rewritten when needs change.
+
+Good architecture is invisible when things go well and decisive when they go wrong. A bad architecture is a tax you pay on every PR for years.
+
+<Callout kind="tip" title="The four properties of a healthy architecture">
+1. **Modules have one reason to change** — UI doesn't change when API does.
+2. **Dependencies point inward** — UI depends on use cases; use cases don't depend on UI.
+3. **The core business is framework-independent** — testable without the device.
+4. **New features land in predictable places** — every team member knows where a piece goes.
+</Callout>
+
+---
+
+## Layered architecture — the canonical model
+
+<Diagram title="Layered React Native architecture" caption="Each layer depends only on layers below it. UI changes don't cascade into business logic.">
+  <ArchDiagram />
+</Diagram>
+
+Four layers, top to bottom:
+
+<FeatureGrid
+  columns={2}
+  features={[
+    { icon: '🎨', title: 'Presentation', description: 'Screens, components, navigation. Renders state and dispatches user intents. No business rules here.' },
+    { icon: '🧠', title: 'Application', description: 'Use cases that orchestrate domain operations. "Place order", "Sign in", "Send message". One use case per user story.' },
+    { icon: '📐', title: 'Domain', description: 'Entities, value objects, business rules. Pure TS with no dependencies. The truth of your business.' },
+    { icon: '🔌', title: 'Data / Infrastructure', description: 'Repositories, API clients, storage, native modules. Implements interfaces defined in the domain.' },
+  ]}
+/>
+
+The single rule: **dependencies point downward** (Presentation → Application → Domain ← Data). The domain is at the center; everything else implements it.
+
+---
+
+## Why this direction matters
+
+Suppose your team needs to migrate from REST to GraphQL.
+
+- In a layered architecture: change the data layer's repository implementations. Domain, use cases, presentation untouched.
+- Without it: every screen that calls the API has API knowledge baked in. Hundreds of files to touch.
+
+The architecture isn't an academic exercise — it's the difference between **a 2-day refactor** and **a 6-week migration**.
+
+Same applies to: switching from Firebase to Supabase, swapping React Navigation versions, A/B testing two state managers, or porting business logic to the web.
+
+---
+
+## Hexagonal / Ports & Adapters
+
+A formalization of the same idea. The application core defines **ports** (interfaces); **adapters** implement them on the outside.
+
+```ts title="domain/ports/UserRepository.ts"
+export interface UserRepository {
+  findById(id: string): Promise<User | null>;
+  save(user: User): Promise<void>;
+}
+```
+
+```ts title="data/adapters/FirestoreUserRepository.ts"
+export class FirestoreUserRepository implements UserRepository {
+  async findById(id: string) {
+    const snap = await firestore().collection('users').doc(id).get();
+    return snap.exists ? UserMapper.toDomain(snap.data()!) : null;
+  }
+  async save(user: User) { /* ... */ }
+}
+```
+
+```ts title="application/use-cases/SignInUser.ts"
+export class SignInUser {
+  constructor(private users: UserRepository, private auth: AuthService) {}
+  async execute(creds: Credentials): Promise<User> {
+    const session = await this.auth.signIn(creds);
+    let user = await this.users.findById(session.uid);
+    if (!user) {
+      user = User.createNew({id: session.uid, email: creds.email});
+      await this.users.save(user);
+    }
+    return user;
+  }
+}
+```
+
+The `SignInUser` use case knows nothing about Firestore, Firebase Auth, or React. It depends on the **ports** (`UserRepository`, `AuthService`). Swap implementations freely.
+
+---
+
+## MVVM, MVI, and React's natural fit
+
+React's component model + hooks naturally implements **MVVM** (Model-View-ViewModel):
+
+- **View** — your component's JSX.
+- **ViewModel** — a custom hook returning state + handlers.
+- **Model** — your domain entities + repositories.
+
+```tsx
+function ProductScreen({id}: Props) {
+  const vm = useProductViewModel(id);          // ViewModel
+  if (vm.loading) return <Skeleton />;
+  return (
+    <Product
+      product={vm.product}
+      onAddToCart={vm.addToCart}
+    />
+  );
+}
+
+function useProductViewModel(id: string) {     // ViewModel hook
+  const {data, isLoading} = useQuery(...);
+  const addToCart = useCallback(() => addToCartUseCase.execute(id), [id]);
+  return {product: data, loading: isLoading, addToCart};
+}
+```
+
+The screen is dumb. The hook composes data + actions. The use case orchestrates domain operations. Pure separation; each layer testable in isolation.
+
+---
+
+## The hexagon, pragmatically
+
+For most apps, you don't need full Clean Architecture with separate `domain`/`application`/`infrastructure` folders. **Be pragmatic**:
+
+<ComparisonCard
+  left={{
+    label: 'Over-engineered',
+    title: 'Strict Clean Architecture',
+    variant: 'old',
+    points: [
+      '4-layer folder structure for every feature',
+      'Mappers between DTO and domain entities everywhere',
+      'Custom DI container',
+      'Use case classes for trivial CRUD',
+      'Yields more boilerplate than business logic',
+    ],
+  }}
+  right={{
+    label: 'Pragmatic',
+    title: 'Layered when it matters',
+    variant: 'new',
+    points: [
+      'Feature folders with internal organization',
+      'Domain models only when business logic is non-trivial',
+      'Hooks as the ViewModel layer',
+      'Direct repository functions for simple cases',
+      'Layers materialize when complexity demands them',
+    ],
+  }}
+/>
+
+Start simple. As a feature grows, extract use cases. As use cases multiply, formalize ports. Architecture **emerges from need**, not from a template you imposed on day one.
+
+---
+
+## Feature-based organization
+
+Most production RN apps organize **by feature**, not by type:
+
+```
+src/
+├── features/
+│   ├── auth/
+│   │   ├── components/      # presentation
+│   │   ├── hooks/           # ViewModels
+│   │   ├── api/             # repositories
+│   │   ├── domain/          # entities (if non-trivial)
+│   │   └── index.ts         # public API of this feature
+│   ├── cart/
+│   ├── product/
+│   └── checkout/
+├── components/              # shared UI
+├── lib/                     # cross-cutting (api client, log, storage)
+├── theme/
+└── navigation/
+```
+
+Each feature is a vertical slice — UI + state + data + domain. Cross-feature collaboration goes through each feature's `index.ts` (its public API).
+
+This scales to dozens of engineers because:
+
+- **Ownership** is clear (this team owns this folder).
+- **Boundaries** are physical (you see when you import across them).
+- **Deletion** is safe (delete a feature folder, you've deleted the feature).
+
+---
+
+## Cross-cutting concerns
+
+Things every feature needs: logging, error reporting, analytics, feature flags, navigation, theme. These live in `lib/` and are **injected via hooks**:
+
+```tsx
+const log = useLogger();
+const flags = useFeatureFlags();
+const nav = useNavigation();
+```
+
+Hooks abstract the cross-cutting concern from its implementation. You can swap loggers (Sentry → Datadog) by changing `useLogger`, not 400 components.
+
+---
+
+## Where state belongs — the layered view
+
+A common confusion: "I have local state and global state — where does each go?"
+
+<FeatureGrid
+  columns={2}
+  features={[
+    { icon: '🎨', title: 'Local UI state — in the component', description: 'Modal open, input focused, accordion expanded. useState. Dies with the screen.' },
+    { icon: '🧠', title: 'Per-feature state — feature-local store', description: 'Cart contents, draft message. Zustand store inside the feature folder. Cross-screen but feature-bound.' },
+    { icon: '🌐', title: 'Cross-feature state — root store', description: 'Auth user, theme, locale. Top-level Zustand or Context. Affects many features.' },
+    { icon: '🔌', title: 'Server state — query cache', description: 'Lists, profiles, anything from the API. TanStack Query. Cache + invalidation, not "state".' },
+  ]}
+/>
+
+Server state and client state are different beasts; treating them the same is the #1 architecture mistake.
+
+---
+
+## Testing pyramid by layer
+
+Each layer has a different test strategy:
+
+- **Domain (entities)** — pure unit tests. Fast, easy, dense coverage.
+- **Use cases** — unit tests with mocked ports. Verify orchestration logic.
+- **Repositories** — integration tests against the real backend (or emulator).
+- **ViewModels (hooks)** — `@testing-library/react-hooks` with mocked use cases.
+- **Screens** — RN Testing Library; smoke + a11y tests.
+- **End-to-end** — Maestro flows for critical journeys (sign-in, checkout).
+
+The pyramid: **many fast unit tests at the bottom, few E2E tests at the top**. Architecture makes this pyramid possible because each layer is testable in isolation.
+
+---
+
+## Architecture smells
+
+<FeatureGrid
+  columns={2}
+  features={[
+    { icon: '🚩', title: 'Components calling fetch directly', description: 'API logic in presentation. Move to a repository or query.' },
+    { icon: '🚩', title: 'Mega Context with everything', description: 'One context for auth + theme + cart + flags re-renders the whole tree on any change.' },
+    { icon: '🚩', title: 'Business rules in Redux reducers', description: 'Pulls domain logic into framework-coupled code. Move to use cases.' },
+    { icon: '🚩', title: 'Cyclic feature imports', description: 'Cart imports from Product, Product imports from Cart. Extract a shared module.' },
+    { icon: '🚩', title: '"utils" folder of unrelated helpers', description: 'A grab-bag with no design. Group by concern instead.' },
+    { icon: '🚩', title: 'Single 1000-line component', description: 'Mixing fetching, layout, business rules. Split by concern.' },
+  ]}
+/>
+
+---
+
+## Choosing your architecture style
+
+Three common shapes by team size:
+
+<ComparisonCard
+  left={{
+    label: 'Small team (1–3)',
+    title: 'Pragmatic feature folders',
+    variant: 'neutral',
+    points: [
+      'Feature folders with components/hooks/api',
+      'Skip use case classes; hooks call repo functions',
+      'Server state via TanStack Query; UI state via Zustand',
+      'No DI container; import directly',
+      'Add layers only when pain is felt',
+    ],
+  }}
+  right={{
+    label: 'Large team (10+)',
+    title: 'Hexagonal with explicit ports',
+    variant: 'new',
+    points: [
+      'Domain entities + use case classes',
+      'Ports as interfaces; adapters in data layer',
+      'Public APIs via barrel exports per feature',
+      'Lightweight DI (manual or InversifyJS)',
+      'Architectural fitness tests in CI (depcruise)',
+    ],
+  }}
+/>
+
+In between, evolve gradually as the team grows.
+
+---
+
+## Architecture in practice — a checklist
+
+For every new feature:
+
+- [ ] Lives in `features/<feature-name>/`.
+- [ ] Internal structure: components, hooks, api (and domain if non-trivial).
+- [ ] Public API in `features/<feature>/index.ts`.
+- [ ] No imports from another feature except through its public API.
+- [ ] Server state via TanStack Query; UI state via Zustand or local.
+- [ ] No `fetch` in components; goes through a repository function.
+- [ ] Cross-cutting concerns (logging, flags, nav) via hooks.
+- [ ] Tests at the right layer of the pyramid.
+
+Five minutes of discipline per PR. Years of compounding velocity.
+
+---
+
+## Key takeaways
+
+<Callout kind="info" title="What to remember">
+- **Architecture's value is decisiveness** during change — invisible until things go wrong.
+- **Dependencies point inward** — UI → use cases → domain ← data.
+- **Hexagonal / Ports & Adapters** lets you swap data layers without touching business logic.
+- **MVVM via hooks** is React's natural fit.
+- **Be pragmatic** — formalize layers when complexity demands; don't impose them up front.
+- **Feature folders + public APIs** scale to dozens of engineers.
+- **Server state ≠ client state** — TanStack Query for one, Zustand for the other.
+- **The testing pyramid** is enabled by clean layers.
+- **Small teams**: pragmatic. **Large teams**: explicit ports. **Evolve in between**.
+</Callout>
+
+## Next steps
+
+→ Continue to [Clean Architecture](/docs/architecture/clean-architecture) for the deep dive on layers, ports, and use cases.

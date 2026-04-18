@@ -1,0 +1,313 @@
+---
+sidebar_position: 3
+title: Project Structure
+description: Deep dive into folder organization - feature-based vs type-based, barrel exports, monorepos, and structures that scale
+---
+
+import {Callout, FeatureGrid, ComparisonCard} from '@site/src/components/Doc';
+
+# Project Structure
+
+## Why folder structure is design
+
+A folder is a contract. "Where does this go?" is a design question disguised as a clerical one. Get the structure right and onboarding takes hours; new features land in obvious places; deletion is safe. Get it wrong and every PR negotiates.
+
+<Callout kind="tip" title="The single test">
+A senior engineer joins your team. Without asking, can they find the code for the checkout flow? If yes, your structure is healthy. If no, refactor before adding the next feature.
+</Callout>
+
+---
+
+## The two camps — type vs feature
+
+<ComparisonCard
+  left={{
+    label: 'Type-based',
+    title: 'Group by what code is',
+    variant: 'old',
+    points: [
+      'src/components, src/hooks, src/screens, src/api, src/types',
+      'Easy to grok at first',
+      'Cross-cutting changes touch many folders',
+      'Cart-related code scattered across 8+ files in 5 folders',
+      'Doesn\'t scale past a handful of features',
+    ],
+  }}
+  right={{
+    label: 'Feature-based',
+    title: 'Group by what code does',
+    variant: 'new',
+    points: [
+      'src/features/cart/{components,hooks,api,domain}',
+      'Vertical slices — everything cart-related lives together',
+      'Easy to assign ownership',
+      'Easy to delete or extract a feature',
+      'Scales to dozens of features and engineers',
+    ],
+  }}
+/>
+
+**Default to feature-based** for any app beyond a tutorial. The exceptions: very small one-screen apps, or shared design systems where "components" are themselves the product.
+
+---
+
+## A canonical structure
+
+```
+src/
+├── app/                       # Expo Router routes (or screens/ for non-router)
+│   ├── (auth)/
+│   │   ├── sign-in.tsx
+│   │   └── sign-up.tsx
+│   ├── (tabs)/
+│   │   ├── _layout.tsx
+│   │   ├── home.tsx
+│   │   └── profile.tsx
+│   └── _layout.tsx
+├── features/
+│   ├── auth/
+│   │   ├── components/        # private to feature
+│   │   ├── hooks/
+│   │   ├── api/
+│   │   ├── domain/            # entities, value objects (if non-trivial)
+│   │   ├── stores/            # Zustand slices for this feature
+│   │   └── index.ts           # public API
+│   ├── cart/
+│   ├── product/
+│   └── checkout/
+├── components/                # shared, presentation-only
+│   ├── Button.tsx
+│   ├── Input.tsx
+│   ├── Skeleton.tsx
+│   └── index.ts
+├── lib/                       # cross-cutting
+│   ├── api/                   # axios/ky instance, interceptors
+│   ├── auth/                  # JWT helpers, refresh logic
+│   ├── log/                   # logger wrapper
+│   ├── storage/               # MMKV wrappers
+│   ├── analytics/             # analytics adapter
+│   └── flags/                 # feature flags
+├── stores/                    # global Zustand slices
+│   ├── theme.ts
+│   ├── locale.ts
+│   └── index.ts
+├── theme/
+│   ├── colors.ts
+│   ├── spacing.ts
+│   ├── typography.ts
+│   └── index.ts
+├── types/                     # shared types only (per-feature types stay local)
+└── i18n/
+    ├── index.ts
+    └── locales/
+```
+
+---
+
+## What goes where — decision rules
+
+<FeatureGrid
+  columns={2}
+  features={[
+    { icon: '🎯', title: 'Used by one feature', description: 'Lives inside that feature folder. Don\'t prematurely promote to /components.' },
+    { icon: '🌐', title: 'Used by 2+ features', description: 'Promote to /components or /lib. Prove the abstraction first.' },
+    { icon: '🔌', title: 'Cross-cutting concern (log, flags, analytics)', description: 'Lives in /lib. Always abstracted behind a hook.' },
+    { icon: '📚', title: 'Domain entity (User, Order)', description: 'Inside the feature that owns it. Shared identity? Move to /domain or /lib/types.' },
+    { icon: '🎨', title: 'Theme tokens, design tokens', description: '/theme. Single source of truth for colors, spacing, fonts.' },
+    { icon: '🧪', title: 'Tests', description: 'Co-located with source: Foo.tsx + Foo.test.tsx in the same folder.' },
+  ]}
+/>
+
+---
+
+## Public API per feature — the index.ts contract
+
+```ts title="features/cart/index.ts"
+export {CartScreen} from './components/CartScreen';
+export {useCart, useCartCount} from './hooks/useCart';
+export {addToCart, removeFromCart} from './api/cartActions';
+export type {CartItem} from './domain/CartItem';
+```
+
+Other features import only from `features/cart` — never from `features/cart/hooks/internal/...`. The index.ts is the **published interface**; everything else is implementation detail.
+
+Enforce with a lint rule:
+
+```js title=".eslintrc.js"
+'no-restricted-imports': ['error', {patterns: [
+  '**/features/*/!(index*)',     // forbid deep imports
+]}],
+```
+
+Now refactoring inside a feature can't accidentally break another feature. The boundary is enforced.
+
+---
+
+## The barrel export tradeoff
+
+Barrel exports (`index.ts` re-exporting submodules) make imports clean:
+
+```ts
+import {Button, Input, Card} from '@/components';   // barrel
+// vs
+import {Button} from '@/components/Button';
+import {Input} from '@/components/Input';
+import {Card} from '@/components/Card';
+```
+
+But large barrels hurt **bundle size** and **build time**:
+
+- Importing one icon from a barrel that re-exports 200 icons can pull in tree-shaking failures.
+- Hot reload becomes slow as the dependency graph fans out.
+
+**Pragmatic rule**: barrel for small, related sets (≤20 exports). Don't barrel huge libraries. For icons, prefer direct paths.
+
+---
+
+## Path aliases
+
+```json title="tsconfig.json"
+{
+  "compilerOptions": {
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["src/*"],
+      "@features/*": ["src/features/*"],
+      "@components/*": ["src/components/*"]
+    }
+  }
+}
+```
+
+```js title="babel.config.js"
+plugins: [['module-resolver', {root: ['./'], alias: {'@': './src'}}]]
+```
+
+Now `import {useCart} from '@features/cart'` instead of `import {useCart} from '../../../features/cart'`. Refactor-safe; obvious origin.
+
+---
+
+## Co-located tests
+
+```
+features/cart/
+├── components/
+│   ├── CartScreen.tsx
+│   ├── CartScreen.test.tsx       # ← right next to it
+│   ├── CartItem.tsx
+│   └── CartItem.test.tsx
+└── hooks/
+    ├── useCart.ts
+    └── useCart.test.ts
+```
+
+Versus a parallel `__tests__/` tree. Co-location wins because:
+
+- Moving a file moves its tests.
+- Deleting a feature deletes its tests.
+- New devs find the test next to the code.
+
+Reserve `__tests__/integration/` for cross-feature integration tests.
+
+---
+
+## Naming conventions
+
+- **Components** — PascalCase: `ProductCard.tsx`. The default export matches the filename.
+- **Hooks** — camelCase with `use` prefix: `useProduct.ts`.
+- **Utilities** — camelCase: `formatCurrency.ts`.
+- **Types** — PascalCase, often suffixed with intent: `OrderRequest.ts`, `OrderResponse.ts`.
+- **Tests** — `.test.tsx` for component tests, `.test.ts` for unit, `.e2e.ts` for E2E.
+- **Folders** — kebab-case for multi-word: `feature-flags/`, `cart-actions/`. Single word is fine as is.
+
+Pick conventions and codify in lint rules. Bikeshedding in PR review wastes everyone's time.
+
+---
+
+## Monorepo layout
+
+For teams sharing code between RN and web, or building multiple apps:
+
+```
+my-org/
+├── apps/
+│   ├── mobile/                # the RN app
+│   ├── web/                   # the web app (Next.js)
+│   └── admin/                 # admin tooling
+├── packages/
+│   ├── ui/                    # shared design system
+│   ├── api/                   # shared API client + types
+│   ├── domain/                # shared business entities
+│   └── config/                # shared eslint/tsconfig/prettier
+├── pnpm-workspace.yaml
+└── turbo.json
+```
+
+Tools:
+
+- **pnpm workspaces** + **Turbo** is the most popular combo in 2026.
+- **Nx** for larger orgs that need orchestration and graph-based builds.
+- **Yarn 4 Berry workspaces** for teams already on Yarn.
+
+Benefits:
+
+- **Atomic changes** across mobile + web in one PR.
+- **Shared types** between client and server (with a shared backend).
+- **Per-app caching** in CI; only build/test what changed.
+
+Costs:
+
+- **Complexity overhead** — Metro + workspace resolution can be finicky.
+- **Native build pipelines** for mobile differ from web; not all CI tooling handles both gracefully.
+
+For a single-app team, **avoid monorepos** unless you're sharing meaningful code with another app. The setup tax outweighs the benefit.
+
+---
+
+## Anti-patterns
+
+<FeatureGrid
+  columns={2}
+  features={[
+    { icon: '🚩', title: '`utils/index.ts` grab-bag', description: 'A 500-line file of unrelated helpers. Split by concern.' },
+    { icon: '🚩', title: '`screens/` separate from `features/`', description: 'Screen logic ends up disconnected from its data. Move screens into the feature.' },
+    { icon: '🚩', title: 'Deep cross-feature imports', description: '`features/cart/hooks/internal/calc` imported from `features/checkout`. Use the public API.' },
+    { icon: '🚩', title: '`shared/` swamp', description: '"Shared" becomes a dump for anything used >1x. Keep it small and intentional.' },
+    { icon: '🚩', title: 'Mixing `components/` (presentation) with `containers/` (logic)', description: 'Hooks replaced this dichotomy. Just have components.' },
+    { icon: '🚩', title: 'Massive barrels in hot paths', description: 'Tree-shaking fails; bundle bloats. Direct imports for big libs.' },
+  ]}
+/>
+
+---
+
+## Refactoring legacy structure
+
+If you inherit type-based chaos:
+
+1. **Inventory features** — list distinct user journeys (auth, search, cart, checkout, profile).
+2. **Create empty `features/<name>/`** folders.
+3. **Move one feature at a time** — start with the most isolated one.
+4. **Add lint rule** to prevent cross-feature deep imports.
+5. **Clean as you go** — don't stop normal feature work; refactor while you're already touching code.
+
+Big-bang reorganizations stall and revert. Incremental wins compound.
+
+---
+
+## Key takeaways
+
+<Callout kind="info" title="What to remember">
+- **Feature-based folders** for any app beyond a tutorial.
+- **`features/<name>/index.ts`** is the public API; lint-enforce.
+- **Promote to `/components` or `/lib`** only after 2+ uses.
+- **Co-locate tests** with source files.
+- **Path aliases (`@/`)** for refactor-safe imports.
+- **Barrel exports** for small sets only; direct imports for big libs.
+- **Naming conventions** codified in lint rules.
+- **Monorepo only when sharing real code** between apps.
+- **Refactor incrementally** — never big-bang.
+</Callout>
+
+## Next steps
+
+→ Continue to [Component Patterns](/docs/patterns/component-patterns) for the patterns that fill the structure you just built.

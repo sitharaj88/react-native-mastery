@@ -1,0 +1,298 @@
+---
+sidebar_position: 2
+title: Device Features
+description: Deep dive into accessing device hardware - camera, location, sensors, biometrics, NFC, BLE, and the libraries that wrap them
+---
+
+import {Callout, FeatureGrid, ComparisonCard, LibraryGrid} from '@site/src/components/Doc';
+
+# Device Features
+
+<div className="module-info">
+  <div className="module-info-item">
+    <div className="label">Module</div>
+    <div className="value">9 of 13</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Duration</div>
+    <div className="value">4 Days</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Difficulty</div>
+    <div className="value">Intermediate</div>
+  </div>
+</div>
+
+## Reaching into the hardware
+
+The interesting hardware lives behind native APIs: cameras with multi-lens controls, GPS that streams updates, accelerometers at 200Hz, biometrics that touch the secure enclave, NFC tags, BLE peripherals, ARKit/ARCore. Every feature here has the same pattern:
+
+1. **Request permission** (manifest + runtime).
+2. **Subscribe / call native API** through a community library.
+3. **Manage lifecycle** — release the camera, stop GPS, unsubscribe from sensors when the screen unmounts.
+4. **Handle background** — sensors may pause when the app is backgrounded.
+
+<Callout kind="tip" title="Always release hardware">
+Forgetting to stop the camera or GPS when leaving a screen is the #1 source of "my app drains battery" reviews. Tie acquisition/release to component lifecycle religiously.
+</Callout>
+
+---
+
+## Camera — Vision Camera is the answer
+
+<LibraryGrid columns={2} libraries={[
+  {name: 'react-native-vision-camera', tagline: 'The de facto camera library', description: 'JSI frame processors at 60fps, MLKit/TensorFlow integration, photo + video, multi-lens, focus, exposure, zoom.', url: 'https://react-native-vision-camera.com', recommended: true},
+  {name: 'expo-camera', tagline: 'The Expo-flavored option', description: 'Easier setup, broad coverage of basic features, but no JSI frame processors.', url: 'https://docs.expo.dev/versions/latest/sdk/camera/'},
+]} />
+
+```tsx title="Vision Camera basics"
+import {Camera, useCameraDevice, useCameraPermission} from 'react-native-vision-camera';
+
+export function ScannerScreen() {
+  const {hasPermission, requestPermission} = useCameraPermission();
+  const device = useCameraDevice('back');
+
+  useEffect(() => { if (!hasPermission) requestPermission(); }, [hasPermission]);
+
+  if (!device || !hasPermission) return <Loading />;
+
+  return (
+    <Camera
+      style={StyleSheet.absoluteFill}
+      device={device}
+      isActive={true}      // ⚠️ flip to false when navigating away to release the camera
+      photo={true}
+      video={true}
+      zoom={device.neutralZoom}
+    />
+  );
+}
+```
+
+### Frame processors — real-time pixel work
+
+```tsx title="Real-time barcode scanning"
+import {useFrameProcessor} from 'react-native-vision-camera';
+import {useScanBarcodes, BarcodeFormat} from 'vision-camera-code-scanner';
+
+const [frameProcessor, barcodes] = useScanBarcodes([BarcodeFormat.QR_CODE]);
+
+return <Camera frameProcessor={frameProcessor} {...rest} />;
+```
+
+Frame processors run on a **dedicated thread** with JSI access to the camera frames — no copying, no bridge crossings. ML inference (TensorFlow Lite, MLKit) at 60fps.
+
+---
+
+## Location — three modes
+
+```bash
+npm install expo-location
+```
+
+```ts title="One-shot vs streaming vs background"
+// One-shot: cheap, single coordinate
+const pos = await Location.getCurrentPositionAsync({accuracy: Location.Accuracy.Balanced});
+
+// Streaming: subscribe while screen is mounted
+const sub = await Location.watchPositionAsync(
+  {accuracy: Location.Accuracy.High, distanceInterval: 5},
+  loc => updatePin(loc.coords),
+);
+useEffect(() => () => sub.remove(), []);
+
+// Background: requires extra permission AND user-visible reason
+await Location.requestBackgroundPermissionsAsync();
+await Location.startLocationUpdatesAsync('TASK_NAME', {
+  accuracy: Location.Accuracy.Balanced,
+  showsBackgroundLocationIndicator: true,  // iOS shows the blue bar
+});
+```
+
+<Callout kind="warning" title="Background location is a review magnet">
+Both Apple and Google require a video demo of why your app needs background location. Vague "for analytics" is rejected. "To track a delivery driver's route during an active job" passes.
+</Callout>
+
+### Permission tiers (iOS)
+
+- **When In Use** — works only with app foregrounded; the easy approval.
+- **Always** — works in background; requires extra justification + UI.
+- **Precise** vs **Approximate** — iOS 14+ lets users grant only city-level precision.
+
+Always handle the case where the user grants approximate location only.
+
+---
+
+## Sensors — accelerometer, gyroscope, barometer
+
+```ts
+import {Accelerometer} from 'expo-sensors';
+
+Accelerometer.setUpdateInterval(50);  // 20Hz
+const sub = Accelerometer.addListener(({x, y, z}) => {
+  // x, y, z in g (gravity = 1)
+});
+return () => sub.remove();
+```
+
+Most sensors **pause automatically when backgrounded**. For continuous monitoring (fitness, health), use a **background task** or a dedicated foreground service on Android.
+
+For high-rate sensors (200Hz+ audio analysis or motion classification), pair with `react-native-reanimated` worklets to avoid waking JS for every sample.
+
+---
+
+## Biometrics — Face ID, Touch ID, fingerprint
+
+```bash
+npm install expo-local-authentication
+# or react-native-biometrics for bare RN
+```
+
+```ts
+import * as LocalAuthentication from 'expo-local-authentication';
+
+const ok = await LocalAuthentication.hasHardwareAsync();
+const enrolled = await LocalAuthentication.isEnrolledAsync();
+if (!ok || !enrolled) return fallbackToPin();
+
+const result = await LocalAuthentication.authenticateAsync({
+  promptMessage: 'Confirm payment',
+  fallbackLabel: 'Use passcode',
+  disableDeviceFallback: false,    // allow PIN/password fallback
+  cancelLabel: 'Cancel',
+});
+
+if (result.success) processPayment();
+```
+
+<Callout kind="tip" title="Pair biometrics with the keychain">
+The sensitive value (auth token, encryption key) lives in the OS keychain with `SecAccessControl` requiring biometric. The biometric prompt unlocks the secret; your app never sees the biometric data itself.
+</Callout>
+
+For high-security flows (banking, password managers) use **`react-native-keychain`** with `accessControl: BIOMETRY_CURRENT_SET` so the key invalidates if the user adds or removes a finger/face.
+
+---
+
+## NFC — read and write tags
+
+```bash
+npm install react-native-nfc-manager
+```
+
+iOS requires **NFC entitlement** in the Apple Developer portal + `Info.plist` usage description. Android requires manifest permission and `<uses-feature android:name="android.hardware.nfc" />`.
+
+```ts
+import NfcManager, {NfcTech} from 'react-native-nfc-manager';
+
+await NfcManager.start();
+try {
+  await NfcManager.requestTechnology(NfcTech.Ndef);
+  const tag = await NfcManager.getTag();
+  // tag.id, tag.ndefMessage, tag.techTypes
+} finally {
+  NfcManager.cancelTechnologyRequest();
+}
+```
+
+Common uses: contactless ticketing, asset tracking, employee badges, museum exhibits, healthcare wristbands.
+
+---
+
+## Bluetooth Low Energy
+
+```bash
+npm install react-native-ble-plx
+```
+
+The BLE state machine is non-trivial. Sketch:
+
+```ts
+import {BleManager} from 'react-native-ble-plx';
+const ble = new BleManager();
+
+// 1. Permission + adapter state
+ble.onStateChange(state => state === 'PoweredOn' && startScan(), true);
+
+// 2. Scan
+function startScan() {
+  ble.startDeviceScan([SERVICE_UUID], {allowDuplicates: false}, (err, device) => {
+    if (device) connect(device.id);
+  });
+}
+
+// 3. Connect → discover services → read/write characteristics
+async function connect(id: string) {
+  ble.stopDeviceScan();
+  const dev = await ble.connectToDevice(id);
+  await dev.discoverAllServicesAndCharacteristics();
+  const char = await dev.readCharacteristicForService(SERVICE_UUID, CHAR_UUID);
+  // char.value is base64 — decode to bytes
+}
+```
+
+<Callout kind="warning" title="BLE rules of engagement">
+- Always handle disconnect — peripherals leave range constantly.
+- Re-request permissions on Android 12+ (BLUETOOTH_SCAN, BLUETOOTH_CONNECT) — they're runtime permissions now.
+- Background BLE on iOS requires the bluetooth-central UIBackgroundMode. Apple scrutinizes this.
+</Callout>
+
+---
+
+## Haptics — small touches that delight
+
+```ts
+import * as Haptics from 'expo-haptics';
+Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+```
+
+Use sparingly. A confirmation tap after a successful purchase = great. A buzz on every button = annoying.
+
+---
+
+## Image picking, files, contacts
+
+<LibraryGrid columns={2} libraries={[
+  {name: 'expo-image-picker', tagline: 'Photos and videos', description: 'From the library or camera. Crop, multi-select, and limited library access on iOS 14+.', url: 'https://docs.expo.dev/versions/latest/sdk/imagepicker/'},
+  {name: 'expo-document-picker', tagline: 'Files and PDFs', description: 'Any MIME type from the system file provider.', url: 'https://docs.expo.dev/versions/latest/sdk/document-picker/'},
+  {name: 'expo-contacts', tagline: 'Address book access', description: "Read/write the user's contact list with permission. Useful for invite flows.", url: 'https://docs.expo.dev/versions/latest/sdk/contacts/'},
+  {name: 'expo-clipboard', tagline: 'Clipboard read/write', description: 'Read and write text/images from the clipboard.', url: 'https://docs.expo.dev/versions/latest/sdk/clipboard/'},
+]} />
+
+---
+
+## Health and fitness data
+
+- **iOS** — `react-native-health` wraps HealthKit. Steps, heart rate, sleep, workouts, ECG. Requires HealthKit entitlement.
+- **Android** — Health Connect is the new unified API; `react-native-health-connect` wraps it. Replaces Google Fit (deprecated 2026).
+
+Both require explicit per-data-type consent and clear privacy policies.
+
+---
+
+## AR — ARKit and ARCore
+
+For object placement, face filters, measurement apps:
+
+- **`@reactvision/react-viro`** — high-level ARScene with declarative components. Approachable.
+- **`react-native-arkit` / `react-native-arcore`** — low-level platform bindings. Powerful, more code.
+
+For face filters specifically, **MediaPipe** + Vision Camera frame processors is increasingly the modern path.
+
+---
+
+## Key takeaways
+
+<Callout kind="info" title="What to remember">
+- **Permission + lifecycle + background** — every device feature needs all three handled.
+- **Vision Camera** beats every alternative for serious camera work; frame processors enable real-time ML.
+- **Background location** is a review magnet — provide a video demo with the submission.
+- **Pair biometrics with the OS keychain** — never handle biometric data yourself.
+- **BLE is a state machine** — always handle disconnect and reconnection.
+- **Health data** uses HealthKit (iOS) and Health Connect (Android, replacing Google Fit).
+- **Tie acquisition to mount, release to unmount** — the #1 source of battery-drain reviews.
+</Callout>
+
+## Next steps
+
+→ Continue to [Platform Features](/docs/native-modules/platform-features) for share sheets, deep linking, and OS-level integrations.

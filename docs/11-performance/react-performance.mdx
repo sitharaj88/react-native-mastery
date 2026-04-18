@@ -1,0 +1,310 @@
+---
+sidebar_position: 1
+title: React Performance
+description: Deep dive into React re-render model, memoization, profiling, and the patterns that keep RN apps at 60fps
+---
+
+import {Callout, ComparisonCard, FeatureGrid} from '@site/src/components/Doc';
+
+# React Performance
+
+<div className="module-info">
+  <div className="module-info-item">
+    <div className="label">Module</div>
+    <div className="value">11 of 13</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Duration</div>
+    <div className="value">1 Week</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Difficulty</div>
+    <div className="value">Advanced</div>
+  </div>
+</div>
+
+## Why performance is a first-class feature
+
+On mobile, performance **is** UX. A 100ms delay in a tap response makes users feel the app is "broken". A list that drops frames makes a $500 phone feel like a $50 one. A cold start over 3 seconds loses 40% of users.
+
+Every line of React code you write either helps or hurts these numbers. This module is about **which lines matter most**.
+
+<Callout kind="tip" title="The one performance rule">
+Measure, then optimize. Never the other way around. Intuition about "what's slow" is wrong ~60% of the time — the Profiler tells the truth.
+</Callout>
+
+---
+
+## The render model — what actually happens
+
+A render in React is: **run the component function, diff the returned element tree against the previous, apply minimum changes to the native view tree**. That's it. Three things trigger it:
+
+1. **State changes** (`setState`) in this component or an ancestor.
+2. **Context value changes** that this component reads.
+3. **Parent re-renders** (by default, children re-render too — even with identical props).
+
+**A re-render is cheap when the component is small and pure.** It's expensive when:
+
+- The component has hundreds of children.
+- The component does expensive computation during render.
+- The re-render triggers layout or image decode on the native side.
+
+Your job is to keep re-renders small and prevent the expensive ones.
+
+---
+
+## The three levers — in order of impact
+
+<FeatureGrid
+  columns={3}
+  features={[
+    { icon: '1️⃣', title: 'Render less often', description: 'Memoize components and values so they skip render when nothing relevant changed.' },
+    { icon: '2️⃣', title: 'Render less stuff', description: 'Virtualize lists, split heavy components, lazy-load screens.' },
+    { icon: '3️⃣', title: 'Render faster', description: 'Avoid blocking work during render. Move heavy computation to workers, useMemo, or the UI thread.' },
+  ]}
+/>
+
+---
+
+## Memoization — the tool, used correctly
+
+### `React.memo` — skip re-render on identical props
+
+```tsx
+const Row = React.memo(function Row({item, onPress}: RowProps) {
+  return <Pressable onPress={() => onPress(item.id)}><Text>{item.name}</Text></Pressable>;
+});
+```
+
+`React.memo` does a **shallow comparison** of props. If every prop has the same reference as before, skip the render. Two hazards:
+
+- **New object/array props on every render**: `style={{margin: 8}}` creates a new object each time; memo always sees "new" prop; never skips. Fix: use `StyleSheet.create` or `useMemo`.
+- **Inline callbacks**: `onPress={() => ...}` creates a new function each render. Fix: `useCallback`.
+
+### `useMemo` — cache expensive computations
+
+```tsx
+const total = useMemo(() =>
+  cart.items.reduce((n, i) => n + i.price * i.qty, 0),
+  [cart.items],
+);
+```
+
+Only useful when the computation is **actually expensive** and its dependencies rarely change. Wrapping `x + 1` in useMemo is overhead for no win.
+
+### `useCallback` — stable function identity
+
+```tsx
+const handlePress = useCallback((id: string) => {
+  navigation.navigate('Product', {id});
+}, [navigation]);
+```
+
+Use when passing a function to a memoized child so the child's `React.memo` can actually skip. Without it, every parent render produces a new function, breaking memo.
+
+<Callout kind="warning" title="Memoization is not free">
+Every `useMemo` / `useCallback` runs a dep-array comparison and stores a reference. Small per-call, but if you wrap every single value in a hot render path, you add measurable overhead. Measure before wrapping.
+</Callout>
+
+---
+
+## Profiling — the Profiler is your truth
+
+### React DevTools Profiler
+
+```
+Open DevTools → Profiler → Start recording → Interact → Stop
+```
+
+The flame graph shows:
+
+- **Which components rendered** (colored).
+- **Which skipped** (gray).
+- **How long each took** (width).
+- **Why they rendered** (hooks changed, props changed, parent rendered).
+
+Look for:
+
+1. **Wide bars** — slow components. Optimize or split.
+2. **Unexpected colored bars** — components re-rendering when they shouldn't. Add memo + stable props.
+3. **Frequent commits** — are you calling setState more than necessary?
+
+### Built-in RN Perf Monitor
+
+Dev menu → Show Perf Monitor. Two numbers:
+
+- **JS FPS** — how many frames per second the JS thread is producing. Drops when a JS task is long.
+- **UI FPS** — the native render frame rate. Drops when layout or image decode is heavy.
+
+If UI FPS drops but JS FPS is fine: the native side is blocked (images, large layouts). If JS FPS drops: something on the JS thread is heavy (long reducers, huge lists).
+
+---
+
+## Common performance anti-patterns
+
+<ComparisonCard
+  left={{
+    label: 'Anti-pattern',
+    title: 'What slows apps down',
+    variant: 'old',
+    points: [
+      'ScrollView with 100+ items',
+      'Context value with a new object reference every render',
+      'Inline styles that create new objects each render',
+      'State at the root that every screen reads',
+      'Heavy computation during render (sorting, filtering 10k items)',
+      'Unbounded image sizes without caching',
+    ],
+  }}
+  right={{
+    label: 'Fix',
+    title: 'What works',
+    variant: 'new',
+    points: [
+      'FlashList with estimatedItemSize',
+      'Split context by concern; memoize provider value',
+      'StyleSheet.create() once; use constants',
+      'Keep state local; lift only what must be shared',
+      'useMemo for derived data; or move to a selector',
+      'expo-image with configured memory/disk caches',
+    ],
+  }}
+/>
+
+---
+
+## Splitting components — the under-used trick
+
+A parent re-renders → every child re-renders. But if you **split** the frequently-changing part into its own component, only that child re-renders.
+
+```tsx title="❌ Everything re-renders every second"
+function Screen() {
+  const [time, setTime] = useState(Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setTime(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, []);
+
+  return (
+    <View>
+      <ExpensiveChart data={bigData} />   {/* re-renders every second for no reason */}
+      <Text>{new Date(time).toLocaleTimeString()}</Text>
+    </View>
+  );
+}
+```
+
+```tsx title="✅ Only the Clock re-renders"
+function Clock() {
+  const [time, setTime] = useState(Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setTime(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, []);
+  return <Text>{new Date(time).toLocaleTimeString()}</Text>;
+}
+
+function Screen() {
+  return (
+    <View>
+      <ExpensiveChart data={bigData} />
+      <Clock />
+    </View>
+  );
+}
+```
+
+This single trick often eliminates more jank than any memoization would.
+
+---
+
+## Context — the hidden perf trap
+
+Every consumer of a Context re-renders when the value changes. A "global app context" with `{user, cart, theme, nav, analytics}` re-renders **every subscribed component** whenever **any** of those change.
+
+**Fixes in order of preference:**
+
+1. **Split contexts by concern** — ThemeContext, AuthContext, CartContext. Each updates independently.
+2. **Memoize the value** — `useMemo(() => ({...}), [deps])` so the provider doesn't push a new object every render.
+3. **Replace with a store** — Zustand or Redux — where selectors subscribe to specific slices.
+
+---
+
+## Lazy loading screens
+
+Don't import every screen at app start. Use `React.lazy` or dynamic import for secondary screens (settings, help, about):
+
+```tsx
+const SettingsScreen = React.lazy(() => import('./SettingsScreen'));
+
+<Stack.Screen
+  name="Settings"
+  component={() => (
+    <Suspense fallback={<ActivityIndicator />}>
+      <SettingsScreen />
+    </Suspense>
+  )}
+/>
+```
+
+For RN, **Hermes bytecode** already trims most startup cost; the bigger wins usually come from reducing imported libraries at cold start.
+
+---
+
+## Native-side performance
+
+React Native perf isn't only about the JS side. Watch for:
+
+<FeatureGrid
+  columns={2}
+  features={[
+    { icon: '🖼️', title: 'Image decoding on main thread', description: 'Large JPEGs decode on the UI thread and can drop frames. Serve sized thumbnails from CDN; use expo-image.' },
+    { icon: '🧮', title: 'Layout passes', description: 'Animating `width`/`height` triggers layout every frame. Prefer `transform: scale`.' },
+    { icon: '🧊', title: 'Freezing inactive screens', description: 'react-native-screens enableFreeze stops rendering of off-screen stacks — saves CPU and memory.' },
+    { icon: '📐', title: 'Shadow overdraw on Android', description: 'iOS shadows are cheap; Android shadows force extra render passes. Use elevation sparingly.' },
+  ]}
+/>
+
+---
+
+## Cold start — the first impression
+
+Cold start = time from tap to interactive UI. Budget: **< 2s on mid-tier Android**. Biggest contributors:
+
+1. **JS bundle size** — use Hermes, enable inlineRequires, split by route.
+2. **Eager module initialization** — lazy-load stores, analytics SDKs, non-critical providers.
+3. **Synchronous storage reads on boot** — use MMKV (sync, fast) over AsyncStorage.
+4. **Font loading** — preload before splash dismisses.
+
+Measure with `performance.now()` marks at `App` mount and `onReady` of `NavigationContainer`.
+
+---
+
+## The 80/20 of RN performance
+
+If you do only four things, do these:
+
+1. **Virtualize every long list** (FlashList).
+2. **Split contexts** and keep provider values memoized.
+3. **Memoize row components** + use `useCallback` for their handlers.
+4. **Use expo-image** with sized sources.
+
+These four usually recover more frames than every micro-optimization combined.
+
+---
+
+## Key takeaways
+
+<Callout kind="info" title="What to remember">
+- **Measure first** with the React Profiler and the RN Perf Monitor.
+- **Three levers**: render less often (memo), render less stuff (virtualize, split), render faster (useMemo, move work).
+- **`React.memo` needs stable prop references** — watch inline objects and inline callbacks.
+- **Split components** so frequently-changing state re-renders small subtrees.
+- **Split contexts** by concern; one giant context re-renders the whole app.
+- **Native perf matters too**: image decode, layout passes, shadows, freezing inactive screens.
+- **Cold start** is the first impression — optimize bundle size and lazy-load non-critical providers.
+</Callout>
+
+## Next steps
+
+→ Continue to [Runtime Optimization](/docs/performance/runtime-optimization) for deep profiling workflows and memory leak hunting.

@@ -1,0 +1,322 @@
+---
+sidebar_position: 2
+title: Advanced JavaScript
+description: Deep dive into closures, prototypes, the event loop, and the runtime mechanics that React Native code depends on
+---
+
+import {Callout, FeatureGrid, ComparisonCard} from '@site/src/components/Doc';
+
+# Advanced JavaScript
+
+<div className="module-info">
+  <div className="module-info-item">
+    <div className="label">Module</div>
+    <div className="value">1 of 13</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Duration</div>
+    <div className="value">3 Days</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Difficulty</div>
+    <div className="value">Intermediate</div>
+  </div>
+</div>
+
+## Beyond syntax — the runtime model
+
+You can write React Native for years without understanding the event loop, closures, or `this` binding. But the moment a render is wrong, an effect fires twice, or a callback captures stale data, **these mechanics are the only thing that explains why**.
+
+<Callout kind="tip" title="The mindset">
+React's bugs are JavaScript bugs in React's clothing. Stale closures, async race conditions, prototype confusion — diagnose them as JS first; the React layer falls into place.
+</Callout>
+
+---
+
+## Closures — every React hook depends on this
+
+A closure is a function that **captures the variables in scope at the time it was defined**, not the time it runs.
+
+```js
+function makeCounter() {
+  let n = 0;
+  return {
+    inc: () => ++n,
+    get: () => n,
+  };
+}
+
+const c = makeCounter();
+c.inc(); c.inc();
+c.get();   // 2
+```
+
+`inc` and `get` both reference `n` even though `makeCounter` has returned. The variable lives as long as any function that captures it.
+
+### The stale closure trap (the React killer)
+
+```jsx
+function Counter() {
+  const [count, setCount] = useState(0);
+
+  useEffect(() => {
+    const id = setInterval(() => {
+      setCount(count + 1);   // ← captures count = 0 forever
+    }, 1000);
+    return () => clearInterval(id);
+  }, []);                    // empty deps = effect runs once
+}
+```
+
+The interval callback closed over `count = 0`. It increments to 1 forever. Two fixes:
+
+```jsx
+// Fix 1: functional updater (always sees fresh value)
+setInterval(() => setCount(c => c + 1), 1000);
+
+// Fix 2: re-create the effect when count changes
+useEffect(() => {
+  const id = setInterval(() => setCount(count + 1), 1000);
+  return () => clearInterval(id);
+}, [count]);   // re-runs every count change
+```
+
+This single pattern explains 50% of "why is my state weird?" questions.
+
+---
+
+## `this` — five rules
+
+```js
+const obj = {
+  name: 'Alice',
+  greet: function() { return `Hi, ${this.name}`; },
+};
+
+obj.greet();              // 'Hi, Alice'  — method call: this = obj
+const fn = obj.greet;
+fn();                     // 'Hi, undefined' — bare call: this = undefined (strict)
+fn.call(obj);             // 'Hi, Alice' — explicit binding
+fn.bind(obj)();           // 'Hi, Alice' — pre-bound
+
+const arrow = () => this.name;  // arrow: this = enclosing scope, never rebound
+```
+
+The five rules in order:
+
+1. **Arrow functions** — `this` is the enclosing scope. End of story.
+2. **`new`** — `this` is the newly constructed object.
+3. **`call/apply/bind`** — `this` is what you pass.
+4. **Method call** `obj.fn()` — `this` is `obj`.
+5. **Bare call** `fn()` — `this` is `undefined` (strict) or `globalThis` (sloppy).
+
+In React, prefer arrow class fields or function components — neither has the `this` problem.
+
+---
+
+## Prototypes and the prototype chain
+
+```js
+class Animal {
+  constructor(name) { this.name = name; }
+  speak() { return `${this.name} makes a sound`; }
+}
+
+class Dog extends Animal {
+  speak() { return `${this.name} barks`; }
+}
+
+const d = new Dog('Rex');
+d.speak();                            // 'Rex barks'
+Object.getPrototypeOf(d) === Dog.prototype;             // true
+Object.getPrototypeOf(Dog.prototype) === Animal.prototype; // true
+```
+
+Property lookup walks the chain: own properties → constructor's prototype → its prototype → ... → `Object.prototype` → `null`.
+
+You rarely write classes in React/RN code anymore (function components + hooks won), but the prototype chain explains why `instanceof`, `Object.keys`, and `for...in` behave the way they do.
+
+---
+
+## The event loop — where async actually happens
+
+JavaScript is **single-threaded**. Async work is dispatched to host APIs (browser, Node, RN's runtime) and queued back as **callbacks**.
+
+<FeatureGrid
+  columns={3}
+  features={[
+    { icon: '⚙️', title: 'Call stack', description: 'Synchronous execution. One function runs at a time. Long synchronous work blocks everything.' },
+    { icon: '📨', title: 'Microtask queue', description: 'Promise resolutions, queueMicrotask. Drained completely between every macrotask.' },
+    { icon: '📬', title: 'Macrotask queue', description: 'setTimeout, setInterval, I/O completions, native module callbacks. One per loop tick.' },
+  ]}
+/>
+
+```js
+console.log('1');
+setTimeout(() => console.log('2'), 0);
+Promise.resolve().then(() => console.log('3'));
+console.log('4');
+// 1, 4, 3, 2
+```
+
+Microtasks run **before** the next macrotask. Promise chains can starve setTimeout callbacks if the chain never yields.
+
+### Why this matters in React Native
+
+- **JS thread blocks UI**. A 200ms sync calculation freezes touch handling for 200ms.
+- **Microtask exhaustion** can delay re-renders from setTimeout fallbacks.
+- **Schedule heavy work** with `InteractionManager.runAfterInteractions` to wait until animations complete.
+
+---
+
+## Generators and iterators
+
+```js
+function* range(start, end) {
+  for (let i = start; i < end; i++) yield i;
+}
+
+for (const n of range(0, 5)) console.log(n);   // 0,1,2,3,4
+const arr = [...range(0, 3)];                  // [0, 1, 2]
+```
+
+Used internally by libraries like Redux Saga and tools like async iterators (`for await...of`). Knowing they exist helps when reading library source.
+
+---
+
+## Memory and garbage collection
+
+JavaScript GC is **mark-and-sweep**: starting from roots (globals, current stack), mark every reachable object; sweep the rest.
+
+Common leaks in React Native:
+
+<FeatureGrid
+  columns={2}
+  features={[
+    { icon: '👂', title: 'Forgotten listeners', description: 'addEventListener, AppState.addEventListener, NetInfo.addEventListener — always return cleanup from useEffect.' },
+    { icon: '⏰', title: 'Long timers', description: 'setInterval that never clears, setTimeout that captures a large object. Clear in cleanup.' },
+    { icon: '🔁', title: 'Closure capture', description: 'A handler captures a 10MB blob via closure. The blob lives as long as the handler does.' },
+    { icon: '🧩', title: 'Detached DOM/native nodes', description: 'A ref pointing at an unmounted view, kept alive in JS state.' },
+  ]}
+/>
+
+Use the Hermes profiler or Flipper memory tools to inspect heap growth between actions. A healthy app's heap fluctuates around a stable baseline.
+
+### Weak references
+
+```js
+const cache = new WeakMap();   // keys must be objects; not GC roots
+cache.set(user, computeProfile(user));
+```
+
+`WeakMap` and `WeakRef` let you cache without preventing GC. Useful for memoizing per-instance.
+
+---
+
+## Iteration protocols and Symbol.iterator
+
+```js
+class Range {
+  constructor(start, end) { this.start = start; this.end = end; }
+  *[Symbol.iterator]() {
+    for (let i = this.start; i < this.end; i++) yield i;
+  }
+}
+
+for (const n of new Range(0, 3)) console.log(n);   // 0, 1, 2
+[...new Range(0, 3)];                              // [0, 1, 2]
+```
+
+Implement `[Symbol.iterator]` to make any object spreadable and `for...of`-able. Map and Set use this; you can too.
+
+---
+
+## Pure functions and immutability
+
+```js
+// Impure — mutates input, depends on outside state
+let total = 0;
+function addItem(items, item) { items.push(item); total++; }
+
+// Pure — same input, same output, no side effects
+function addItem(items, item) { return [...items, item]; }
+```
+
+React's render must be pure. State updates must be immutable. The whole React Native rendering model collapses without these guarantees:
+
+- **Memoization** (React.memo, useMemo) needs referential stability.
+- **Time-travel debugging** (Redux DevTools) needs immutability.
+- **Concurrent rendering** needs render functions to be replayable.
+
+Internalize: **never mutate state, props, or hook return values**.
+
+---
+
+## Functional utilities you'll write yourself
+
+```ts
+// debounce: fire only after pause
+function debounce<F extends (...a: any[]) => any>(fn: F, ms: number) {
+  let id: ReturnType<typeof setTimeout> | undefined;
+  return (...args: Parameters<F>) => {
+    if (id) clearTimeout(id);
+    id = setTimeout(() => fn(...args), ms);
+  };
+}
+
+// throttle: at most once per interval
+function throttle<F extends (...a: any[]) => any>(fn: F, ms: number) {
+  let last = 0;
+  return (...args: Parameters<F>) => {
+    const now = Date.now();
+    if (now - last >= ms) { last = now; fn(...args); }
+  };
+}
+
+// memoize a single-arg pure function
+function memo<A, R>(fn: (a: A) => R): (a: A) => R {
+  const cache = new Map<A, R>();
+  return a => cache.has(a) ? cache.get(a)! : (cache.set(a, fn(a)), fn(a));
+}
+```
+
+Lodash has these (and more), but writing them once teaches you the patterns.
+
+---
+
+## Error handling — three rules
+
+1. **Throw `Error` instances**, not strings. Stack traces are gold.
+2. **Always preserve cause chains**: `throw new Error('Save failed', {cause: e});`
+3. **Never silently swallow**: `try { ... } catch {}` is a future debugging session you owe yourself.
+
+```js
+async function loadAndSave() {
+  try {
+    const data = await load();
+    await save(data);
+  } catch (e) {
+    log.error('loadAndSave failed', e);
+    throw new Error('Workflow failed', {cause: e});
+  }
+}
+```
+
+---
+
+## Key takeaways
+
+<Callout kind="info" title="What to remember">
+- **Closures capture variables, not values** — the source of stale-state bugs.
+- **Arrow functions don't have their own `this`** — use them in callbacks.
+- **The event loop is single-threaded** — heavy sync work freezes UI.
+- **Microtasks run before macrotasks** — Promise chains can starve setTimeouts.
+- **Mark-and-sweep GC** plus discipline on listeners/timers prevents leaks.
+- **Pure functions and immutability** are non-negotiable for React.
+- **WeakMap/WeakRef** cache without preventing GC.
+- **Throw Error instances with cause chains**; never silently swallow.
+</Callout>
+
+## Next steps
+
+→ Continue to [TypeScript Fundamentals](/docs/javascript-typescript/typescript-fundamentals) to add type safety on top of these foundations.

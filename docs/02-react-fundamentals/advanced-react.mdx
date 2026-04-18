@@ -1,0 +1,359 @@
+---
+sidebar_position: 2
+title: Advanced React
+description: Deep dive into Concurrent React, Suspense, useTransition, useDeferredValue, Server Components, compiler, and the React 19 model
+---
+
+import {Diagram, ComponentLifecycleDiagram, Callout, FeatureGrid, ComparisonCard} from '@site/src/components/Doc';
+
+# Advanced React
+
+<div className="module-info">
+  <div className="module-info-item">
+    <div className="label">Module</div>
+    <div className="value">2 of 13</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Duration</div>
+    <div className="value">4 Days</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Difficulty</div>
+    <div className="value">Advanced</div>
+  </div>
+</div>
+
+## React 19 changes the rendering contract
+
+For a decade React renders were synchronous and uninterruptible. **Concurrent React** (stable since 18, refined in 19) made renders **interruptible, prioritizable, and pausable**. Suspense, transitions, and the new compiler emerge from this.
+
+For React Native, this matters most because:
+
+- **InteractionManager + transitions** keep heavy renders off the critical animation path.
+- **Suspense** integrates cleanly with TanStack Query and Relay for data loading.
+- **The React Compiler** removes the need for most `useMemo`/`useCallback` boilerplate.
+
+<Callout kind="tip" title="The headline shift">
+You no longer manually orchestrate "show spinner → fetch → render". Suspense + transitions make this declarative: **describe what to show, when, and at what priority.**
+</Callout>
+
+---
+
+## The render lifecycle, refined
+
+<Diagram title="React 19 render lifecycle" caption="Render → Commit → Layout effects → Paint → Passive effects. Concurrent rendering can pause and discard renders before commit.">
+  <ComponentLifecycleDiagram />
+</Diagram>
+
+Three phases per update:
+
+1. **Render** (pure, can be paused/restarted) — runs your function components.
+2. **Commit** (synchronous, atomic) — applies DOM/native changes and runs layout effects.
+3. **Passive effects** (asynchronous, after paint) — runs `useEffect` callbacks.
+
+Concurrent rendering means a render started in phase 1 may be **discarded** before commit if a higher-priority update arrives. This is why your render must be pure and idempotent.
+
+---
+
+## useTransition — say "this isn't urgent"
+
+```tsx
+import {useTransition} from 'react';
+
+function Search() {
+  const [query, setQuery] = useState('');
+  const [results, setResults] = useState<Result[]>([]);
+  const [isPending, startTransition] = useTransition();
+
+  function onChange(text: string) {
+    setQuery(text);                 // urgent — input must feel responsive
+    startTransition(() => {
+      setResults(filter(text));     // non-urgent — can be interrupted
+    });
+  }
+}
+```
+
+When the user types fast, React **discards the in-progress filter renders** and starts fresh with the latest input. The text input stays at 60fps; results catch up.
+
+`isPending` lets you show a subtle loading indicator without blocking interaction.
+
+---
+
+## useDeferredValue — derive a lagging copy
+
+```tsx
+function ProductList({searchTerm}: {searchTerm: string}) {
+  const deferredTerm = useDeferredValue(searchTerm);
+  const filtered = useMemo(() => filter(deferredTerm), [deferredTerm]);
+  const isStale = deferredTerm !== searchTerm;
+  return (
+    <View style={{opacity: isStale ? 0.5 : 1}}>
+      <FlatList data={filtered} />
+    </View>
+  );
+}
+```
+
+`deferredTerm` lags behind `searchTerm` by one render under load. The expensive `filter` only runs on the deferred value, freeing the urgent render path. Used everywhere TanStack Query renders large result lists.
+
+---
+
+## Suspense for data fetching
+
+```tsx
+<Suspense fallback={<Skeleton />}>
+  <ProductDetail id={id} />
+</Suspense>
+```
+
+`ProductDetail` calls a Suspense-aware data hook (`useSuspenseQuery` from TanStack Query, `useFragment` from Relay). If data isn't ready, the component **suspends**; React shows the fallback; when data arrives, React replays the render.
+
+```tsx
+function ProductDetail({id}: {id: string}) {
+  const {data} = useSuspenseQuery({
+    queryKey: ['product', id],
+    queryFn: () => api.fetchProduct(id),
+  });
+  // No isLoading check needed — if we're here, data is ready
+  return <Text>{data.name}</Text>;
+}
+```
+
+Wrap nested data screens in **multiple Suspense boundaries** to control fallback granularity:
+
+```tsx
+<Suspense fallback={<ProductSkeleton />}>
+  <ProductDetail id={id} />
+  <Suspense fallback={<ReviewsSkeleton />}>
+    <Reviews productId={id} />
+  </Suspense>
+</Suspense>
+```
+
+The product loads independently of reviews; each shows its own skeleton.
+
+---
+
+## Error boundaries — Suspense's partner
+
+Suspense handles "not yet loaded". Errors need `<ErrorBoundary>`:
+
+```tsx
+import {ErrorBoundary} from 'react-error-boundary';
+
+<ErrorBoundary fallbackRender={({error, resetErrorBoundary}) => (
+  <View>
+    <Text>Something went wrong: {error.message}</Text>
+    <Button onPress={resetErrorBoundary} title="Retry" />
+  </View>
+)}>
+  <Suspense fallback={<Skeleton />}>
+    <ProductDetail id={id} />
+  </Suspense>
+</ErrorBoundary>
+```
+
+The pair (ErrorBoundary outside, Suspense inside) handles **all three async states**: loading (Suspense), error (boundary), success (children).
+
+---
+
+## The React Compiler
+
+React 19's biggest practical change: **the React Compiler** auto-memoizes function components and hooks. Most `useMemo` and `useCallback` calls become unnecessary.
+
+<ComparisonCard
+  left={{
+    label: 'Pre-compiler',
+    title: 'Manual memoization',
+    variant: 'old',
+    points: [
+      'Wrap stable callbacks in useCallback',
+      'Wrap expensive computes in useMemo',
+      'Wrap pure components in React.memo',
+      'Forget one and you get re-render storms',
+      'Dependency arrays are bug-prone',
+    ],
+  }}
+  right={{
+    label: 'With compiler',
+    title: 'Automatic memoization',
+    variant: 'new',
+    points: [
+      'Compiler analyzes deps and inserts memo',
+      'Hand-written useMemo/useCallback rare',
+      'No regression risk on missed deps',
+      'Faster builds via incremental cache',
+      'Works with React Native',
+    ],
+  }}
+/>
+
+```bash
+npm install babel-plugin-react-compiler
+```
+
+```js title="babel.config.js"
+module.exports = {
+  plugins: [['babel-plugin-react-compiler', {target: '19'}]],
+};
+```
+
+Run the compiler's ESLint plugin (`eslint-plugin-react-compiler`) to catch components that violate the [Rules of React](https://react.dev/reference/rules) — the prerequisite for safe auto-memo.
+
+---
+
+## When you still need manual memoization
+
+- **Reference identity contracts** — passing a callback to a non-React API (event emitter, setInterval) where you want one instance.
+- **Heavy computations** the compiler can't see (e.g., third-party class instances).
+- **`React.memo`** on a leaf component receiving frequently-changing parent props you can't restructure.
+
+```tsx
+const expensive = useMemo(() => buildHugeIndex(items), [items]);
+const stableHandler = useCallback((id: string) => doThing(id), []);
+```
+
+---
+
+## Server Components (web) and React Native's path
+
+React Server Components (RSC) shipped on the web in Next.js. **React Native doesn't have RSC** today — there's no server in the same sense. The closest analog:
+
+- **Expo Router with React Server Components** is in experimental as of 2026.
+- The mobile equivalent of RSC's value (less JS shipped, server-side data) overlaps with **React Query + small bundles**.
+
+Watch this space; the model is converging.
+
+---
+
+## use() — read promises and context inside renders
+
+```tsx
+import {use} from 'react';
+
+function Profile({userPromise}: {userPromise: Promise<User>}) {
+  const user = use(userPromise);     // suspends if not resolved
+  return <Text>{user.name}</Text>;
+}
+
+function Themed() {
+  const theme = use(ThemeContext);    // works in conditionals (unlike useContext)
+  return <View style={{background: theme.bg}} />;
+}
+```
+
+`use()` integrates promises and context into the render flow. Pair with Suspense for declarative async.
+
+---
+
+## State libraries vs Concurrent
+
+Some store libraries (Redux pre-React-Redux 8.x, MobX older versions) didn't support concurrent rendering — they read state with hooks that violated the "tearing-free" contract. Modern alternatives are safe:
+
+- **Zustand** — yes
+- **Jotai** — yes
+- **Redux Toolkit + React-Redux 8+** — yes (uses `useSyncExternalStore`)
+- **MobX 6.10+** — yes
+- **Recoil** — abandoned by Meta in 2024; migrate to Jotai
+
+If you write your own external store, build it on `useSyncExternalStore`:
+
+```tsx
+function useStore<T>(store: Store<T>): T {
+  return useSyncExternalStore(store.subscribe, store.getSnapshot);
+}
+```
+
+---
+
+## Render priorities and Scheduler
+
+Internally React uses a **lane-based scheduler** with priorities:
+
+- **SyncLane** — critical updates (controlled inputs).
+- **InputContinuousLane** — continuous user input (drag, scroll).
+- **DefaultLane** — normal renders.
+- **TransitionLane** — `startTransition` updates.
+- **IdleLane** — work that can wait indefinitely.
+
+You rarely interact with this directly, but understanding it explains why `startTransition` updates feel deferred under load.
+
+---
+
+## Compositional patterns that age well
+
+### Compound components
+
+```tsx
+<Tabs defaultValue="home">
+  <Tabs.List>
+    <Tabs.Trigger value="home">Home</Tabs.Trigger>
+    <Tabs.Trigger value="profile">Profile</Tabs.Trigger>
+  </Tabs.List>
+  <Tabs.Content value="home"><HomeView /></Tabs.Content>
+  <Tabs.Content value="profile"><ProfileView /></Tabs.Content>
+</Tabs>
+```
+
+State lives in a Tabs context; consumers read it. Composable, accessible, easy to extend.
+
+### Render props (still useful)
+
+```tsx
+<Subscription topic="prices" render={({data, loading}) => (
+  loading ? <Skeleton /> : <Chart data={data} />
+)} />
+```
+
+Hooks replaced render props for many cases, but they're still the cleanest pattern when a component owns subscriptions or animations.
+
+### Provider stack
+
+Wrap your tree once with all global providers; never reach for a singleton from inside components:
+
+```tsx
+<QueryClientProvider client={qc}>
+  <AuthProvider>
+    <ThemeProvider>
+      <Router>{children}</Router>
+    </ThemeProvider>
+  </AuthProvider>
+</QueryClientProvider>
+```
+
+---
+
+## Rules of React (compiler-mandated)
+
+<FeatureGrid
+  columns={2}
+  features={[
+    { icon: '🧼', title: 'Components and hooks must be pure', description: 'Same inputs → same outputs. No side effects during render.' },
+    { icon: '🎯', title: 'React calls components/hooks', description: 'You don\'t. No calling components as plain functions.' },
+    { icon: '🪝', title: 'Rules of Hooks', description: 'Top-level only. Same order every render. No conditionals.' },
+    { icon: '📦', title: 'Don\'t mutate props/state/return values', description: 'Treat them as immutable. Spread to update.' },
+  ]}
+/>
+
+The compiler relies on these. Violations break auto-memo. The ESLint plugin enforces them.
+
+---
+
+## Key takeaways
+
+<Callout kind="info" title="What to remember">
+- **Renders are interruptible**; commits are atomic; passive effects run after paint.
+- **`useTransition` and `useDeferredValue`** keep urgent updates fast under load.
+- **Suspense + ErrorBoundary** handle loading/error/success declaratively.
+- **The React Compiler** auto-memoizes — most `useMemo`/`useCallback` becomes unnecessary.
+- **Manual memo still useful** for stable references to non-React APIs and leaf components.
+- **`use()`** reads promises and context inside renders; pair with Suspense.
+- **Modern state libs** are concurrent-safe via `useSyncExternalStore`.
+- **Compound components, providers, render props** scale better than mega-components.
+- **Rules of React** are the compiler's contract — enforce with the ESLint plugin.
+</Callout>
+
+## Next steps
+
+→ Continue to [React Native Architecture](/docs/react-native-core/architecture) to see how this React layer sits on top of the native platform.

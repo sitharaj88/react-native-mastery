@@ -1,0 +1,331 @@
+---
+sidebar_position: 9
+title: Debugging & DevTools
+description: Deep dive into React Native DevTools, Hermes profiler, Flipper, Reactotron, and the inspectors that solve real bugs
+---
+
+import {Callout, FeatureGrid, ComparisonCard} from '@site/src/components/Doc';
+
+# Debugging & DevTools
+
+<div className="module-info">
+  <div className="module-info-item">
+    <div className="label">Module</div>
+    <div className="value">3 of 13</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Duration</div>
+    <div className="value">2 Days</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Difficulty</div>
+    <div className="value">Intermediate</div>
+  </div>
+</div>
+
+## The tools that turn guessing into knowing
+
+Most React Native bugs split into four categories: **wrong state**, **wrong network response**, **wrong layout**, **wrong performance**. Each has a tool that gives you the answer in seconds instead of hours of `console.log` archaeology.
+
+<Callout kind="tip" title="Configure once, debug forever">
+Set up React Native DevTools, Reactotron, and the Hermes profiler **on day one** of a project. The 30 minutes saves you 30 hours over the project's life.
+</Callout>
+
+---
+
+## React Native DevTools — the modern default
+
+Since React Native 0.76, the **Hermes Inspector + React DevTools + Network panel** is bundled as a single browser-based tool: **React Native DevTools**.
+
+```
+# In the Metro terminal
+j           # opens DevTools in your default browser
+```
+
+You get:
+
+- **Console** — JS logs with object inspection.
+- **Sources** — set breakpoints, step through, watch variables.
+- **Network** — every fetch/XHR with headers, body, timing.
+- **Memory** — heap snapshots, allocation timeline.
+- **Performance** — CPU profile of JS execution.
+- **Components** — React component tree (props, state, hooks).
+- **Profiler** — render flamegraph; pinpoint expensive renders.
+
+This replaces the old "Remote JS Debugging" mode (which ran your app in Chrome and was always slightly off). DevTools talks to **the actual Hermes runtime on the device**.
+
+---
+
+## Setting breakpoints
+
+```ts
+function process(data: Input) {
+  debugger;            // pauses when DevTools is connected
+  const out = transform(data);
+  return out;
+}
+```
+
+Or in DevTools → Sources → click the line number. Conditional breakpoints: right-click → "Add conditional breakpoint" → `count > 100`.
+
+When paused:
+
+- **Step over** (F10), **step into** (F11), **step out** (Shift+F11).
+- Inspect any variable in scope via the Watch panel.
+- Hover variables in the source to see current values.
+
+---
+
+## Inspecting React state and hooks
+
+DevTools → Components panel:
+
+- See the entire component tree.
+- Click any component to inspect props, state, hooks.
+- Each hook is shown by name (useState, useEffect, useMemo, useReducer, custom hooks via `useDebugValue`).
+- "Suspend" a component to test fallback rendering.
+- "Highlight updates" — see which components re-render in real time.
+
+```tsx
+// Make custom hooks debug-friendly
+function useUser(id: string) {
+  const {data} = useQuery({...});
+  useDebugValue(data ? `${data.name} (${data.id})` : 'loading');
+  return data;
+}
+```
+
+`useDebugValue` shows next to your hook in the Components panel — invaluable in custom hooks.
+
+---
+
+## The React Profiler
+
+```
+Components panel → Profiler tab → Record → interact with app → Stop
+```
+
+You get a **flamegraph per render** showing:
+
+- Which components rendered.
+- Why each rendered (props changed, state changed, parent re-rendered, hook fired).
+- How long each took.
+
+Use it to find:
+
+- A component that re-renders 50 times when it should render 1 time.
+- An expensive component that should be `React.memo`-wrapped.
+- A useMemo that recomputes too often (deps array bug).
+
+---
+
+## Hermes profiler — for JS perf
+
+When the JS thread is the bottleneck (long renders, blocking calculations, heavy reducer logic):
+
+```ts
+import HermesInternal from 'react-native';
+// Hermes profiling is exposed via DevTools → Performance tab in modern RN
+```
+
+Steps:
+
+1. DevTools → Performance.
+2. Click Record → reproduce the slow interaction → Stop.
+3. View the **flamegraph** of all JS function calls with timings.
+4. Identify the function eating the most time; fix or move off the JS thread.
+
+Common findings: large `JSON.parse`, expensive selectors, inefficient sorting in render, mis-placed `useMemo`.
+
+For a more powerful view, export the profile and open in **Perfetto** for cross-thread timeline (UI + JS + native modules).
+
+---
+
+## LayoutInspector — the visual debugger
+
+```
+# In the dev menu (shake device or Cmd+D / Cmd+M)
+Toggle Inspector
+```
+
+Tap any view to see its measured layout, applied styles, and parent chain. Spot:
+
+- Wrong padding cascading from a parent.
+- Unexpected `flex: 1` taking too much space.
+- Hit-test mismatches (button looks 44pt but is 22pt).
+
+Pair with `Pressable`'s `hitSlop` to ensure touch targets meet the 44pt minimum.
+
+---
+
+## Network — see every request
+
+DevTools → Network panel shows every fetch/XHR. Click any request:
+
+- Full request URL, method, headers, body.
+- Response status, headers, body (with JSON tree view).
+- Timing breakdown — DNS, TCP, TLS, request, response.
+- Initiator — what code triggered it.
+
+For HTTPS traffic from the device that DevTools can't see (third-party SDKs), use **Charles Proxy** with a custom CA installed on the device. For native modules' HTTP, **Flipper** still has the best plugin.
+
+---
+
+## Reactotron — the persistent inspector
+
+```bash
+brew install --cask reactotron
+npm install reactotron-react-native --save-dev
+```
+
+```ts title="src/lib/reactotron.ts (only in __DEV__)"
+import Reactotron from 'reactotron-react-native';
+if (__DEV__) {
+  Reactotron.configure({name: 'MyApp'}).useReactNative().connect();
+}
+```
+
+What Reactotron gives you that DevTools doesn't:
+
+- **Persistent timeline** — every action, request, log survives reloads. DevTools resets.
+- **Custom commands** — buttons in Reactotron that run code on the device (e.g., "Reset onboarding", "Log in as test user").
+- **Async storage browser** — view and edit AsyncStorage/MMKV from desktop.
+- **Redux/Zustand store inspection** with time-travel.
+
+Bind a button in Reactotron to your test fixtures: tap on desktop, app jumps into the state you want to debug. Massive workflow win.
+
+---
+
+## Why and when each tool
+
+<ComparisonCard
+  left={{
+    label: 'Reach for...',
+    title: 'React Native DevTools',
+    variant: 'new',
+    points: [
+      'JS breakpoints and stepping',
+      'Component tree, props/state, render profiling',
+      'Network requests',
+      'Memory heap snapshots',
+      'JS performance flamegraph',
+    ],
+  }}
+  right={{
+    label: 'Reach for...',
+    title: 'Reactotron',
+    variant: 'new',
+    points: [
+      'Persistent action timeline across reloads',
+      'Custom dev-only commands',
+      'AsyncStorage/MMKV browser',
+      'Store time-travel',
+      'API mock/replay (with plugins)',
+    ],
+  }}
+/>
+
+For native-side debugging (Obj-C/Swift/Java/Kotlin):
+
+- **Xcode debugger** — set Obj-C/Swift breakpoints; LLDB.
+- **Android Studio debugger** — set Kotlin/Java breakpoints; Logcat with filters.
+- **Flipper** still has the best **layout inspector for native views**, **database browser**, **shared preferences browser** — though many features have been merged into DevTools.
+
+---
+
+## Logging discipline
+
+```ts
+// Bad
+console.log(user);                 // floods the console; unsearchable
+
+// Good
+console.log('[auth/login] success', {userId: user.id});
+
+// Best — structured + filterable
+import {log} from '@/lib/log';
+log.info('auth.login', {userId: user.id, method: 'email'});
+log.error('auth.login.failed', {error: e, email: hash(email)});
+```
+
+Build a small logger wrapper. Strip in release builds. Send to Sentry/Crashlytics in production.
+
+`console.log` itself goes through a slow JS-to-native bridge in dev; heavy logging from a hot path can dominate profiles. Move to `if (__DEV__)` guards or a custom logger.
+
+---
+
+## The dev menu
+
+`Cmd+D` (iOS sim) / `Cmd+M` (Android emulator) / shake device opens the dev menu:
+
+- **Reload** — refresh the JS bundle.
+- **Toggle Inspector** — visual layout inspector.
+- **Open DevTools** — launches React Native DevTools.
+- **Configure bundler** — point to a different Metro IP (useful on real devices).
+- **Toggle Element Inspector** — same as above with hot-corners.
+- **Performance Monitor** — overlay showing JS FPS, UI FPS, RAM, views.
+
+The Performance Monitor is the easy "is this lag JS or UI thread?" answer. JS FPS dropping = JS work too heavy. UI FPS dropping = native rendering too heavy (large lists, complex shadows).
+
+---
+
+## Symbolicate production crashes
+
+A crash log without symbols is gibberish. Sentry/Crashlytics auto-upload Hermes source maps if configured:
+
+```bash
+# Sentry
+npx sentry-expo-upload-sourcemaps dist
+```
+
+Without source maps, you see:
+
+```
+TypeError: undefined is not an object (evaluating 't.foo')
+  at xRZw (index.android.bundle:1:84920)
+```
+
+With source maps:
+
+```
+TypeError: undefined is not an object (evaluating 'user.profile.name')
+  at ProfileScreen (src/screens/ProfileScreen.tsx:42:18)
+```
+
+The 5-minute setup is worth every minute the first time you debug a production crash.
+
+---
+
+## A debugging recipe
+
+When something is wrong, in order:
+
+1. **Reproduce** — exact steps. If it's flaky, write them down and bisect.
+2. **Console.log** the suspect data shape — wrong shape is half of bugs.
+3. **Set a breakpoint** — actually pause and inspect.
+4. **Check Network** — is the request what you think? Is the response what you expect?
+5. **Check Components panel** — are props/state what you think?
+6. **Check Profiler** — is the right component re-rendering?
+7. **Check Performance Monitor** — is it a JS or UI thread issue?
+8. **Read the source map** — for native errors, click into the line and read.
+
+Most bugs surrender by step 4.
+
+---
+
+## Key takeaways
+
+<Callout kind="info" title="What to remember">
+- **React Native DevTools** is the modern unified inspector — Components, Profiler, Sources, Network, Performance.
+- **`useDebugValue`** makes custom hooks legible in DevTools.
+- **The React Profiler** identifies wasteful re-renders.
+- **Hermes Performance profiler** for JS thread bottlenecks.
+- **Reactotron** for persistent timeline and custom dev commands.
+- **Performance Monitor** in the dev menu — the fast "JS or UI" diagnosis.
+- **Sentry/Crashlytics + source maps** for symbolicated production crashes.
+- **A logging convention** (`module.action` keys, `__DEV__` guards) keeps logs useful.
+</Callout>
+
+## Next steps
+
+→ Continue to [Performance — React Performance](/docs/performance/react-performance) for the patterns that prevent bugs you'd otherwise need to debug.

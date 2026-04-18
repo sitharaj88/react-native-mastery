@@ -1,0 +1,371 @@
+---
+sidebar_position: 4
+title: Internationalization (i18n)
+description: Deep dive into translating React Native apps - i18next, Lingui, ICU plurals, RTL layouts, locale-aware formatting, lazy translations
+---
+
+import {Callout, FeatureGrid, ComparisonCard, LibraryGrid} from '@site/src/components/Doc';
+
+# Internationalization (i18n)
+
+<div className="module-info">
+  <div className="module-info-item">
+    <div className="label">Module</div>
+    <div className="value">9 of 13</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Duration</div>
+    <div className="value">2 Days</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Difficulty</div>
+    <div className="value">Intermediate</div>
+  </div>
+</div>
+
+## Why i18n is hard (and worth doing right)
+
+The naive solution — `text = 'Hello, ' + name` — falls apart in 30 seconds:
+
+- **Pluralization** — "1 item" / "2 items" / "0 items" / Slavic three-form / Arabic six-form.
+- **Word order** — Japanese verbs come last; German splits verbs.
+- **Gender** — French and Spanish vary adjectives by gender.
+- **Number formats** — `1,234.56` (en-US) vs `1.234,56` (de-DE) vs `1٬234٫56` (ar).
+- **Date formats** — `MM/DD/YYYY` vs `DD/MM/YYYY` vs Japanese era.
+- **Currency** — symbol position, decimal separator.
+- **RTL** — Arabic, Hebrew, Persian flip the entire layout.
+
+Decide your i18n strategy before writing your second screen. Retrofitting later is painful.
+
+<Callout kind="tip" title="The 2026 stack">
+**i18next** for translations + **Intl API** for formatting + **expo-localization** for device locale detection. Layer **Lingui** if you want compile-time message extraction and tighter ergonomics.
+</Callout>
+
+---
+
+## Setup — i18next
+
+```bash
+npx expo install expo-localization
+npm install i18next react-i18next
+```
+
+```ts title="src/i18n/index.ts"
+import i18n from 'i18next';
+import {initReactI18next} from 'react-i18next';
+import {getLocales} from 'expo-localization';
+
+import en from './locales/en.json';
+import es from './locales/es.json';
+import fr from './locales/fr.json';
+
+const deviceLocale = getLocales()[0]?.languageCode ?? 'en';
+
+i18n
+  .use(initReactI18next)
+  .init({
+    lng: deviceLocale,
+    fallbackLng: 'en',
+    resources: {
+      en: {translation: en},
+      es: {translation: es},
+      fr: {translation: fr},
+    },
+    interpolation: {escapeValue: false},   // RN doesn't need HTML escaping
+    compatibilityJSON: 'v4',               // ICU pluralization
+  });
+
+export default i18n;
+```
+
+```ts title="src/i18n/locales/en.json"
+{
+  "welcome": "Welcome, {{name}}!",
+  "messages": {
+    "zero": "No new messages",
+    "one": "1 new message",
+    "other": "{{count}} new messages"
+  },
+  "checkout": {
+    "title": "Checkout",
+    "total": "Total: {{value, number(style: currency; currency: USD)}}"
+  }
+}
+```
+
+```tsx
+import {useTranslation} from 'react-i18next';
+
+function Greeting({name, count}: Props) {
+  const {t} = useTranslation();
+  return (
+    <View>
+      <Text>{t('welcome', {name})}</Text>
+      <Text>{t('messages', {count})}</Text>
+      <Text>{t('checkout.total', {value: 79.99})}</Text>
+    </View>
+  );
+}
+```
+
+---
+
+## ICU pluralization — get it right
+
+```json
+{
+  "items": {
+    "zero": "No items",
+    "one": "{{count}} item",
+    "two": "Both items",          // for languages with dual (Arabic, Welsh)
+    "few": "{{count}} items",     // Slavic
+    "many": "{{count}} items",    // Russian
+    "other": "{{count}} items"    // fallback
+  }
+}
+```
+
+i18next picks the right form based on locale rules from CLDR. **Never** write `count === 1 ? 'item' : 'items'` — Russian alone has 3 plural forms; Arabic has 6.
+
+---
+
+## Number, date, currency formatting
+
+Use the built-in **Intl** API — Hermes ships full ICU support since RN 0.74:
+
+```ts
+new Intl.NumberFormat('en-US', {style: 'currency', currency: 'USD'}).format(79.99);
+// "$79.99"
+
+new Intl.NumberFormat('de-DE', {style: 'currency', currency: 'EUR'}).format(79.99);
+// "79,99 €"
+
+new Intl.DateTimeFormat('ja-JP', {dateStyle: 'long'}).format(new Date());
+// "2026年3月15日"
+
+new Intl.RelativeTimeFormat('en', {numeric: 'auto'}).format(-1, 'day');
+// "yesterday"
+
+new Intl.ListFormat('en', {style: 'long', type: 'conjunction'}).format(['Apple', 'Banana', 'Carrot']);
+// "Apple, Banana, and Carrot"
+```
+
+Wrap the locale once:
+
+```ts
+import {getLocales} from 'expo-localization';
+const locale = getLocales()[0]?.languageTag ?? 'en-US';
+
+export const formatCurrency = (n: number, currency = 'USD') =>
+  new Intl.NumberFormat(locale, {style: 'currency', currency}).format(n);
+
+export const formatDate = (d: Date | number) =>
+  new Intl.DateTimeFormat(locale, {dateStyle: 'medium'}).format(d);
+```
+
+Avoid hardcoding `$` or `1,234.56` — wrong everywhere outside the US.
+
+---
+
+## RTL — right-to-left layouts
+
+Arabic, Hebrew, Persian, Urdu read right-to-left. The entire UI mirrors: navigation arrows flip, padding flips, text aligns right.
+
+```ts
+import {I18nManager} from 'react-native';
+import {getLocales} from 'expo-localization';
+
+const isRTL = getLocales()[0]?.textDirection === 'rtl';
+if (I18nManager.isRTL !== isRTL) {
+  I18nManager.allowRTL(isRTL);
+  I18nManager.forceRTL(isRTL);
+  // Restart required for layout to flip
+  if (!__DEV__) RNRestart.restart();
+}
+```
+
+### Use start/end, not left/right
+
+```tsx
+// Bad — doesn't flip in RTL
+<View style={{paddingLeft: 16}}>
+
+// Good — automatically flips
+<View style={{paddingStart: 16}}>
+```
+
+Properties: `paddingStart/End`, `marginStart/End`, `borderStartWidth/EndWidth`, `start/end` (for absolute positioning), `textAlign: 'left'|'right'|'auto'`.
+
+`'auto'` aligns text by the writing direction of the content — usually what you want for user-generated text.
+
+### Icons that need flipping
+
+```tsx
+<Image
+  source={chevronRight}
+  style={{transform: [{scaleX: I18nManager.isRTL ? -1 : 1}]}}
+/>
+```
+
+Directional icons (chevrons, back arrows, undo/redo) should flip. Symmetric icons (settings gear, search magnifier) should not.
+
+---
+
+## Lazy-loading translations
+
+Bundling 50 languages into the JS bundle bloats startup. Lazy-load:
+
+```ts
+i18n
+  .use(HttpBackend)            // i18next-http-backend
+  .init({
+    backend: {
+      loadPath: 'https://cdn.example.com/i18n/{{lng}}.json',
+    },
+  });
+
+// Or only load the active language at startup
+await i18n.changeLanguage(activeLang);
+```
+
+For Expo, the **OTA update channel** can ship updated translations without an app store release.
+
+---
+
+## Namespaces — organize big translation files
+
+```ts
+i18n.init({
+  ns: ['common', 'checkout', 'profile'],
+  defaultNS: 'common',
+  resources: {
+    en: {
+      common: {ok: 'OK', cancel: 'Cancel'},
+      checkout: {title: 'Checkout', total: 'Total'},
+      profile: {edit: 'Edit profile'},
+    },
+  },
+});
+
+const {t} = useTranslation('checkout');
+t('title');                // 'Checkout'
+t('common:ok');            // cross-namespace
+```
+
+Helps split translation files by feature; avoids one giant `en.json`.
+
+---
+
+## Lingui — alternative with compile-time extraction
+
+```bash
+npm install @lingui/core @lingui/react @lingui/macro
+```
+
+```tsx
+import {Trans, t} from '@lingui/macro';
+
+<Text>
+  <Trans>Welcome, {name}!</Trans>
+</Text>
+
+const message = t`You have ${count} new messages`;
+```
+
+`@lingui/macro` extracts strings at compile time into `.po` files. Translators work in standard tooling (Crowdin, Lokalise). At runtime, the macro is replaced with optimized `i18n._()` calls.
+
+<ComparisonCard
+  left={{
+    label: 'i18next',
+    title: 'Key-based',
+    variant: 'neutral',
+    points: [
+      'You write keys, manage JSON dictionaries',
+      'Largest community, most plugins',
+      'Manual key management can drift',
+      'Best for teams comfortable with JSON files',
+    ],
+  }}
+  right={{
+    label: 'Lingui',
+    title: 'Macro-based',
+    variant: 'new',
+    points: [
+      'Source text is the key — write English in components',
+      'Auto-extracts to .po files',
+      'Better DX, smaller runtime',
+      'Best for new projects valuing developer ergonomics',
+    ],
+  }}
+/>
+
+---
+
+## Server-driven translations
+
+For apps shipping new content frequently (commerce, news), translations live on the server alongside content:
+
+```ts
+const product = await api.getProduct(id, {locale: i18n.language});
+// product.name and product.description are already in the right language
+```
+
+Use the same i18n stack for static UI strings; let your CMS (Strapi, Contentful, Sanity) handle dynamic content with locale-aware fields.
+
+---
+
+## Accessibility for i18n
+
+- **`accessibilityLabel`** must also be translated.
+- **Screen reader voices** match the device locale; don't hardcode pronunciation hints in English.
+- **Number announcements** vary — VoiceOver reads `1,000` as "one thousand" in en, "one comma zero zero zero" if locale is set wrong.
+- **RTL screen readers** announce in reading order, which means start-end semantics matter for assistive tech too.
+
+---
+
+## Library landscape
+
+<LibraryGrid columns={3} libraries={[
+  {name: 'i18next + react-i18next', tagline: 'Most popular', description: 'Mature, plugin ecosystem, ICU pluralization, namespaces, lazy loading.', url: 'https://www.i18next.com', recommended: true},
+  {name: '@lingui/macro', tagline: 'Compile-time', description: 'Source-text keys, auto-extraction, smaller runtime.', url: 'https://lingui.dev', recommended: true},
+  {name: 'expo-localization', tagline: 'Locale detection', description: 'Device locale, timezone, currency, RTL flag.', url: 'https://docs.expo.dev/versions/latest/sdk/localization/', recommended: true},
+  {name: 'Intl (built-in)', tagline: 'Formatting', description: 'NumberFormat, DateTimeFormat, RelativeTimeFormat, ListFormat — Hermes ships full ICU.', url: 'https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl', recommended: true},
+  {name: 'date-fns', tagline: 'Date utilities', description: 'Locale-aware date math; pair with Intl for display.', url: 'https://date-fns.org'},
+  {name: 'Crowdin / Lokalise', tagline: 'Translation platforms', description: 'TMS for managing translators and review workflows.', url: 'https://crowdin.com'},
+]} />
+
+---
+
+## Common pitfalls
+
+<FeatureGrid
+  columns={2}
+  features={[
+    { icon: '🐛', title: 'Hand-rolled pluralization', description: 'count === 1 ? "item" : "items" breaks in Russian, Arabic, Welsh. Use ICU.' },
+    { icon: '🐛', title: 'Hardcoded number/date formats', description: 'toFixed(2) and "MM/DD/YYYY" lie to non-US users. Use Intl.' },
+    { icon: '🐛', title: 'Left/right paddings', description: 'Don\'t flip in RTL. Use start/end variants.' },
+    { icon: '🐛', title: 'Concatenated translations', description: 'Word order varies. Use full sentences with placeholders, not "Hello" + name.' },
+    { icon: '🐛', title: 'Missing accessibilityLabel translations', description: 'Visible text translated; screen reader still in English.' },
+    { icon: '🐛', title: 'Loading all languages', description: 'Bundle bloat. Lazy-load on demand or via OTA.' },
+  ]}
+/>
+
+---
+
+## Key takeaways
+
+<Callout kind="info" title="What to remember">
+- **i18next + react-i18next** for translations; **Intl API** for formatting; **expo-localization** for device detection.
+- **ICU plural rules** via i18next — never hand-roll plurals.
+- **Wrap formatters once** with the device locale; reuse everywhere.
+- **RTL needs `start`/`end`** properties and `I18nManager.forceRTL` + restart.
+- **Flip directional icons** with `scaleX`; leave symmetric ones alone.
+- **Lazy-load translations** to keep bundle small.
+- **Namespaces** organize big translation files by feature.
+- **Translate accessibilityLabel** — assistive tech is a user too.
+- **Lingui** is a strong alternative when DX matters.
+</Callout>
+
+## Next steps
+
+→ Continue to [Operations](/docs/publishing-deployment/operations) — production monitoring, alerting, and rollback for the app you just made global.

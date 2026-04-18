@@ -1,0 +1,313 @@
+---
+sidebar_position: 2
+title: Modern State Patterns
+description: Deep dive into advanced state patterns - normalized state, state machines, atoms, feature-sliced design, and middleware
+---
+
+import {Callout, ComparisonCard, FeatureGrid, LibraryGrid} from '@site/src/components/Doc';
+
+# Modern State Patterns
+
+<div className="module-info">
+  <div className="module-info-item">
+    <div className="label">Module</div>
+    <div className="value">5 of 13</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Duration</div>
+    <div className="value">4 Days</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Difficulty</div>
+    <div className="value">Advanced</div>
+  </div>
+</div>
+
+## Beyond "pick a library"
+
+You've chosen Zustand or Redux Toolkit. Your app works. Then it grows: 20 features, 15 engineers, three years of history. The library doesn't break — but **how you organize state** does. This module is about the patterns that keep large apps maintainable.
+
+<Callout kind="tip" title="The real question isn't which library">
+The interesting decisions happen **inside** the store: how you shape data, how you model transitions, how you isolate features, how you handle side effects. Those patterns outlive any particular library.
+</Callout>
+
+---
+
+## Normalized state — the flat-table mindset
+
+Nested, hierarchical state looks intuitive but breaks down at scale. A `posts` array where each post contains its author, comments, and reactions creates **duplicated data** everywhere the author appears. Update one author's avatar and you must find every copy.
+
+**Normalization** mirrors database design: each entity type is a flat map keyed by ID; relationships are stored as ID references.
+
+```ts title="❌ Denormalized — the trap"
+type State = {
+  posts: Array<{
+    id: string;
+    text: string;
+    author: {id: string; name: string; avatar: string};   // duplicated for every post
+    comments: Array<{id: string; author: {...}; body: string}>;
+  }>;
+};
+```
+
+```ts title="✅ Normalized — the shape at scale"
+type State = {
+  posts: Record<string, {id: string; text: string; authorId: string; commentIds: string[]}>;
+  users: Record<string, {id: string; name: string; avatar: string}>;
+  comments: Record<string, {id: string; authorId: string; body: string}>;
+
+  // Ordering is separate from entities
+  feedOrder: string[];
+};
+```
+
+**Benefits you get immediately:**
+
+- **One source of truth** per entity. Update `users[42].avatar` once; every post re-renders with the new avatar.
+- **O(1) lookup** by ID — no scanning arrays.
+- **Easy invalidation** — know exactly which entities changed.
+- **Cheap to serialize/persist** — flat maps compress well.
+
+### Tools that help
+
+- **Redux Toolkit's `createEntityAdapter`** — batteries-included normalization with sorted selectors.
+- **Normalizr** — converts nested API responses into normalized shapes.
+- **TanStack Query's structural sharing** — handles much of this for server state automatically.
+
+---
+
+## Selectors — the contract between state and UI
+
+A **selector** is a function `(state) => value` that your UI calls. Selectors decouple components from the store's shape: refactor the store, update selectors, components stay untouched.
+
+```ts title="Selectors that scale"
+// Bad — component knows the internal shape
+const total = useSelector(s => s.cart.items.reduce((n, i) => n + i.price * i.qty, 0));
+
+// Good — selector is the public contract
+export const selectCartTotal = createSelector(
+  [(s: RootState) => s.cart.items],
+  items => items.reduce((n, i) => n + i.price * i.qty, 0),
+);
+
+// In the component
+const total = useSelector(selectCartTotal);
+```
+
+`createSelector` from Reselect (bundled with RTK) **memoizes** by reference identity: the reducer only recomputes when its inputs change. Critical for derived lists that would otherwise recompute on every render.
+
+---
+
+## State machines — when transitions are the business logic
+
+Most bugs come from **impossible states**: `isLoading: true` and `data: {...}` at the same time, or `isLoggedIn: true` with `user: null`. State machines eliminate whole classes of these by making state a single discriminated union.
+
+```ts title="Discriminated union state"
+type AuthState =
+  | {status: 'idle'}
+  | {status: 'authenticating'; email: string}
+  | {status: 'authenticated'; user: User}
+  | {status: 'error'; error: string};
+```
+
+Now **every `status` value has exactly the fields it needs** — TypeScript enforces it. There is no `{status: 'authenticating', user: User}` because that combination is impossible.
+
+### XState — when flows get rich
+
+For flows with many states and guarded transitions (checkout, onboarding, video calls), hand-rolled `useReducer` gets messy. **XState** makes statecharts a first-class primitive.
+
+```ts
+import {createMachine, assign} from 'xstate';
+
+const checkoutMachine = createMachine({
+  id: 'checkout',
+  initial: 'cart',
+  states: {
+    cart:       {on: {next: 'shipping'}},
+    shipping:   {on: {next: 'payment', back: 'cart'}},
+    payment:    {on: {submit: 'processing', back: 'shipping'}},
+    processing: {invoke: {src: 'chargeCard', onDone: 'success', onError: 'paymentError'}},
+    success:    {type: 'final'},
+    paymentError: {on: {retry: 'payment'}},
+  },
+});
+```
+
+Every transition is explicit. No illegal jumps. Visualize with XState's Inspector and non-engineers can review the flow.
+
+---
+
+## Atomic state — Jotai / Recoil philosophy
+
+Zustand and Redux are **top-down**: one store, many slices. **Atomic** libraries are **bottom-up**: many tiny atoms that compose.
+
+```ts
+import {atom, useAtom} from 'jotai';
+
+const emailAtom = atom('');
+const validEmailAtom = atom(get => /.+@.+/.test(get(emailAtom)));
+
+// Component subscribes only to the atom it uses — minimal re-renders
+function Form() {
+  const [email, setEmail] = useAtom(emailAtom);
+  const [valid] = useAtom(validEmailAtom);
+  return <TextInput value={email} onChangeText={setEmail} />;
+}
+```
+
+**When atomic wins:**
+
+- Forms with many independent fields (each field is an atom; changing one doesn't re-render others).
+- Derived values that a few components need but most don't.
+- Dynamic state (one atom per list item ID).
+
+---
+
+## Middleware — intercepting actions for cross-cutting concerns
+
+Middleware runs between `dispatch` and the reducer. Use it for concerns that shouldn't live inside reducers:
+
+<FeatureGrid
+  columns={2}
+  features={[
+    { icon: '📊', title: 'Analytics', description: 'Emit telemetry events for specific actions (purchase, sign-up). One middleware covers the whole app.' },
+    { icon: '📝', title: 'Logging', description: 'Log every action in dev; redact sensitive fields before sending to Sentry breadcrumbs.' },
+    { icon: '💾', title: 'Persistence', description: 'Persist specific slices to storage. Rehydrate on boot.' },
+    { icon: '📶', title: 'Offline queue', description: 'Queue mutations when offline; replay on reconnect. Your reducers stay pure.' },
+  ]}
+/>
+
+```ts title="A simple analytics middleware (RTK)"
+import {createListenerMiddleware} from '@reduxjs/toolkit';
+
+export const analyticsMiddleware = createListenerMiddleware();
+
+analyticsMiddleware.startListening({
+  predicate: action => action.type.startsWith('cart/'),
+  effect: async (action, listenerApi) => {
+    await track(action.type, action.payload);
+  },
+});
+```
+
+---
+
+## Feature-sliced design — organizing code at scale
+
+When your store has 30+ slices, alphabetical file layout collapses. **Feature-sliced design** groups by domain, not by type.
+
+```
+src/
+  features/
+    auth/
+      slice.ts
+      selectors.ts
+      api.ts
+      components/
+        SignInForm.tsx
+    cart/
+      slice.ts
+      selectors.ts
+      components/
+    checkout/
+      machine.ts
+      steps/
+  shared/
+    api/
+    ui/
+  app/
+    store.ts
+    navigation.ts
+```
+
+Rules that keep the structure honest:
+
+- **Features do not import from siblings.** If cart needs auth data, it goes through a public interface (a hook or selector) in `shared/` or gets the value as a prop.
+- **`shared/` depends on nothing feature-specific.**
+- **`app/` is the only layer allowed to compose features.**
+
+This is the RN cousin of Clean Architecture: enforce import direction, and refactoring a feature means touching one folder.
+
+---
+
+## Cross-tab / cross-feature communication
+
+Two features need to react to each other's events. **Do not** cross-import slices. Options in order of preference:
+
+1. **Event bus** — a tiny pub/sub. Feature A emits `'cart:checkout'`; feature B subscribes.
+2. **Listener middleware (RTK)** — runs side effects keyed off action types.
+3. **Store selectors in hooks** — one feature provides a `useCartTotals()` hook consumed by analytics.
+
+Avoid the temptation to `import {cartSlice} from '../../cart/slice'`. That import is the beginning of spaghetti.
+
+---
+
+## Persistence — what to save, what not to save
+
+Not all state survives restart. Be explicit.
+
+<ComparisonCard
+  left={{
+    label: 'Persist',
+    title: 'Safe to save',
+    variant: 'new',
+    points: [
+      'User preferences (theme, language, sort order)',
+      'Draft messages, unsubmitted forms',
+      'Auth tokens (in SECURE storage, not AsyncStorage)',
+      'Onboarding completion flags',
+      'Feature flag overrides',
+    ],
+  }}
+  right={{
+    label: 'Do not persist',
+    title: 'Dangerous or pointless',
+    variant: 'old',
+    points: [
+      'Network state (loading, error) — recompute on boot',
+      'Modal/toast visibility — start clean',
+      'Server data (use TanStack Query persister instead)',
+      'Anything with a short TTL',
+      'Sensitive data without encryption',
+    ],
+  }}
+/>
+
+### Tools
+
+- **Zustand persist middleware + MMKV** — fastest storage, encrypts on iOS.
+- **redux-persist** — mature but verbose.
+- **@tanstack/react-query-persist-client** — persists the query cache for offline-first.
+
+---
+
+## Alternatives and advanced tools
+
+<LibraryGrid
+  columns={2}
+  libraries={[
+    {icon:'🤖', name:'XState', tagline:'Statecharts for complex flows', description:'Finite state machines, hierarchical states, guarded transitions. Visualizable and testable.', tags:['FSM','charts'], install:'npm i xstate @xstate/react', url:'https://xstate.js.org/', stars:'27k'},
+    {icon:'⚛️', name:'Jotai', tagline:'Atomic state', description:'Tiny composable atoms. Great for forms and derived state.', tags:['atoms'], install:'npm i jotai', url:'https://jotai.org/', stars:'19k'},
+    {icon:'🔮', name:'Valtio', tagline:'Proxy-based mutable state', description:'Mutate state directly; Valtio tracks reads and updates subscribers. Natural for OO-style domain models.', tags:['proxy'], install:'npm i valtio', url:'https://valtio.dev/', stars:'9k'},
+    {icon:'💾', name:'MMKV', tagline:'Ultra-fast key-value storage', description:'30x faster than AsyncStorage, sync API, built-in encryption. Use as the storage backend for persist middleware.', tags:['storage'], install:'npm i react-native-mmkv', url:'https://github.com/mrousavy/react-native-mmkv', stars:'6k', recommended:true},
+  ]}
+/>
+
+---
+
+## Key takeaways
+
+<Callout kind="info" title="What to remember">
+- **Normalize state** — flat maps keyed by ID beat nested arrays every time.
+- **Selectors are the public contract** of your store. Memoize with `createSelector`.
+- **State machines eliminate impossible states.** Use discriminated unions at minimum; XState for rich flows.
+- **Atomic state (Jotai)** wins when subscriptions need to be fine-grained.
+- **Middleware** handles cross-cutting concerns (analytics, logging, persistence, offline) outside reducers.
+- **Feature-sliced design** keeps large apps maintainable. Enforce import direction.
+- **Don't cross-import slices.** Use event buses, listener middleware, or shared hooks.
+- **Persist deliberately** — not every piece of state should survive restart.
+</Callout>
+
+## Next steps
+
+→ Continue to [Persistence](/docs/state-management/persistence) for deep storage strategies, or revisit [Local & Global State](/docs/state-management/local-global-state) for the fundamentals.

@@ -1,0 +1,365 @@
+---
+sidebar_position: 4
+title: TypeScript with React
+description: Deep dive into typing React components, hooks, events, refs, generics, and the patterns that scale to large apps
+---
+
+import {Callout, FeatureGrid, ComparisonCard} from '@site/src/components/Doc';
+
+# TypeScript with React
+
+<div className="module-info">
+  <div className="module-info-item">
+    <div className="label">Module</div>
+    <div className="value">1 of 13</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Duration</div>
+    <div className="value">3 Days</div>
+  </div>
+  <div className="module-info-item">
+    <div className="label">Difficulty</div>
+    <div className="value">Intermediate</div>
+  </div>
+</div>
+
+## Where types meet components
+
+TypeScript with React is a small set of patterns repeated everywhere: typed props, typed hooks, typed events, typed refs. Master these and your IDE turns into a co-author — autocomplete on every prop, instant errors on every typo.
+
+<Callout kind="tip" title="The rule of two">
+Every component needs **two types**: its props and its return value (usually inferred). Hooks need a **type per state slot**. Get those right; the rest follows.
+</Callout>
+
+---
+
+## Typing component props
+
+```tsx
+type ButtonProps = {
+  label: string;
+  onPress: () => void;
+  variant?: 'primary' | 'secondary' | 'danger';
+  disabled?: boolean;
+  children?: React.ReactNode;        // anything renderable
+};
+
+export function Button({label, onPress, variant = 'primary', disabled}: ButtonProps) {
+  return (
+    <Pressable onPress={onPress} disabled={disabled} style={getStyle(variant)}>
+      <Text>{label}</Text>
+    </Pressable>
+  );
+}
+```
+
+**Avoid `React.FC`** — it's been controversial since React 18:
+
+- It used to imply implicit `children`, which was misleading.
+- It complicates generic components.
+- The community has settled on **plain function declarations with typed props**.
+
+```tsx
+// Don't (legacy)
+const Button: React.FC<ButtonProps> = ({label}) => <>{label}</>;
+
+// Do
+function Button({label}: ButtonProps) { return <>{label}</>; }
+// or
+const Button = ({label}: ButtonProps) => <>{label}</>;
+```
+
+---
+
+## Children and slots
+
+```tsx
+type CardProps = {
+  title: string;
+  children: React.ReactNode;          // nodes
+  footer?: React.ReactNode;
+  renderHeader?: (title: string) => React.ReactNode;  // render prop
+};
+```
+
+`React.ReactNode` covers strings, numbers, JSX, arrays, and `null`/`undefined`/`boolean`. Use it for prop slots that accept anything renderable.
+
+For "must be a single element", use `React.ReactElement`. Rare in practice.
+
+---
+
+## Extending native props
+
+When wrapping a built-in component, accept all its props plus your own:
+
+```tsx
+import {Pressable, PressableProps, View, ViewProps} from 'react-native';
+
+type IconButtonProps = PressableProps & {
+  icon: string;
+  size?: number;
+};
+
+function IconButton({icon, size = 24, ...rest}: IconButtonProps) {
+  return (
+    <Pressable {...rest}>
+      <Icon name={icon} size={size} />
+    </Pressable>
+  );
+}
+```
+
+Now `IconButton` accepts every Pressable prop (`onPress`, `style`, `accessibilityRole`, ...) plus the new `icon` and `size`.
+
+---
+
+## useState
+
+```tsx
+const [count, setCount] = useState(0);              // number inferred
+const [name, setName] = useState('');               // string inferred
+const [user, setUser] = useState<User | null>(null); // explicit when null/undefined initial
+
+// Functional updater preserves type
+setCount(c => c + 1);
+
+// Lazy initial state
+const [data, setData] = useState<User[]>(() => loadFromStorage());
+```
+
+**Tip**: when initial state is null, always provide a generic — TS would otherwise infer `null`, blocking future assignments.
+
+---
+
+## useReducer
+
+```tsx
+type State = {count: number; loading: boolean};
+type Action =
+  | {type: 'increment'}
+  | {type: 'decrement'}
+  | {type: 'set'; payload: number};
+
+function reducer(state: State, action: Action): State {
+  switch (action.type) {
+    case 'increment': return {...state, count: state.count + 1};
+    case 'decrement': return {...state, count: state.count - 1};
+    case 'set':       return {...state, count: action.payload};
+    default:          const _: never = action; return state;
+  }
+}
+
+const [state, dispatch] = useReducer(reducer, {count: 0, loading: false});
+dispatch({type: 'set', payload: 5});   // ← payload required, autocomplete works
+```
+
+The discriminated `Action` union plus the `never` exhaustiveness check prevent forgotten cases.
+
+---
+
+## useRef
+
+```tsx
+// DOM/native ref
+const inputRef = useRef<TextInput>(null);
+<TextInput ref={inputRef} />
+inputRef.current?.focus();
+
+// Mutable value (not state)
+const renderCount = useRef(0);
+renderCount.current++;
+
+// Mutable typed
+const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+```
+
+`useRef<T>(null)` returns `RefObject<T>` (read-only `.current`); `useRef<T | null>(null)` returns `MutableRefObject<T | null>`. The first is for refs you pass to JSX; the second for values you mutate yourself.
+
+---
+
+## useEffect
+
+```tsx
+useEffect(() => {
+  const sub = api.subscribe(handle);
+  return () => sub.unsubscribe();
+}, [handle]);
+```
+
+The cleanup function is correctly typed automatically. Common typo: returning a Promise:
+
+```tsx
+useEffect(async () => { ... }, []);   // ❌ TS allows; React breaks
+
+useEffect(() => {
+  (async () => { ... })();              // ✅ wrap inside
+}, []);
+```
+
+`@typescript-eslint/no-misused-promises` catches this.
+
+---
+
+## Custom hooks — the typed pattern
+
+```tsx
+function useToggle(initial = false) {
+  const [value, setValue] = useState(initial);
+  const toggle = useCallback(() => setValue(v => !v), []);
+  return [value, toggle] as const;     // tuple, not array
+}
+
+const [open, toggleOpen] = useToggle();   // open: boolean, toggleOpen: () => void
+```
+
+`as const` is the trick — without it, TypeScript widens the array to `(boolean | (() => void))[]`. With it, you get a typed tuple.
+
+---
+
+## Generic components
+
+```tsx
+type ListProps<T> = {
+  items: T[];
+  keyExtractor: (item: T) => string;
+  renderItem: (item: T) => React.ReactNode;
+};
+
+function List<T>({items, keyExtractor, renderItem}: ListProps<T>) {
+  return (
+    <View>
+      {items.map(item => (
+        <View key={keyExtractor(item)}>{renderItem(item)}</View>
+      ))}
+    </View>
+  );
+}
+
+<List
+  items={users}
+  keyExtractor={u => u.id}
+  renderItem={u => <Text>{u.name}</Text>}
+/>
+```
+
+TS infers `T = User` from `items={users}`. The `renderItem` prop is now typed as `(u: User) => ReactNode`.
+
+---
+
+## Event types
+
+```tsx
+import {NativeSyntheticEvent, TextInputChangeEventData, GestureResponderEvent} from 'react-native';
+
+function Input() {
+  const onChange = (e: NativeSyntheticEvent<TextInputChangeEventData>) => {
+    console.log(e.nativeEvent.text);
+  };
+  const onPress = (e: GestureResponderEvent) => {
+    console.log(e.nativeEvent.locationX);
+  };
+  return <TextInput onChange={onChange} />;
+}
+
+// Or pre-typed handler
+const onChangeText = (text: string) => console.log(text);   // simpler API
+```
+
+Often the simpler handler (`onChangeText: (text: string) => void`) is enough. Reach for the full event type only when you need `nativeEvent` data.
+
+---
+
+## Context with TypeScript
+
+```tsx
+type AuthContextValue = {
+  user: User | null;
+  signIn: (creds: Creds) => Promise<void>;
+  signOut: () => Promise<void>;
+};
+
+const AuthContext = createContext<AuthContextValue | undefined>(undefined);
+
+export function useAuth(): AuthContextValue {
+  const ctx = useContext(AuthContext);
+  if (!ctx) throw new Error('useAuth must be used within AuthProvider');
+  return ctx;
+}
+```
+
+The `undefined` default + throw inside `useAuth` is the cleanest pattern. Consumers always get a defined value; misuse fails loudly.
+
+---
+
+## forwardRef
+
+```tsx
+type IconButtonProps = PressableProps & {icon: string};
+
+const IconButton = forwardRef<View, IconButtonProps>(
+  ({icon, ...rest}, ref) => (
+    <Pressable ref={ref} {...rest}>
+      <Icon name={icon} />
+    </Pressable>
+  ),
+);
+```
+
+`forwardRef<RefType, PropsType>` — note the order. React 19's removal of forwardRef requirement (props.ref) is opt-in; keep using forwardRef for library code targeting older React.
+
+---
+
+## Strict prop helpers
+
+```tsx
+// Disjoint props — either both or neither
+type LinkProps =
+  | {href: string; external: boolean}
+  | {href?: undefined; external?: undefined};
+
+// Component variants via discriminated union
+type AlertProps =
+  | {variant: 'info'; message: string}
+  | {variant: 'error'; message: string; retry: () => void};
+
+function Alert(props: AlertProps) {
+  if (props.variant === 'error') {
+    // props.retry is typed and required here
+  }
+}
+```
+
+These patterns make impossible states impossible — you can't construct an "error alert without a retry callback" by accident.
+
+---
+
+## Common pitfalls
+
+<FeatureGrid
+  columns={2}
+  features={[
+    { icon: '🪤', title: 'useState with null', description: 'Forgetting <T | null> generic locks the state to null forever.' },
+    { icon: '🪤', title: 'Implicit any in callbacks', description: '.map(item => ...) where item is any. Provide types or rely on inference from typed arrays.' },
+    { icon: '🪤', title: 'children: any', description: 'Always React.ReactNode. any defeats the type checker.' },
+    { icon: '🪤', title: 'as Type assertions', description: 'Lie to the compiler at boundaries. Use Zod or type guards instead.' },
+  ]}
+/>
+
+---
+
+## Key takeaways
+
+<Callout kind="info" title="What to remember">
+- **Type props with a `type` or `interface`**; skip `React.FC`.
+- **Extend native props** with `Pressable & {icon: string}`-style intersections.
+- **`useState<T | null>(null)`** when initial is null; otherwise rely on inference.
+- **Discriminated `Action` unions + `never` exhaustiveness** for reducers.
+- **`as const` tuples** for custom hook returns.
+- **Generic components** (`<T>`) keep typed lists generic.
+- **Context** with `undefined` default + `useX` throw guard.
+- **Discriminated prop unions** make invalid combinations impossible.
+</Callout>
+
+## Next steps
+
+→ Continue to [React Fundamentals — Core Concepts](/docs/react-fundamentals/core-concepts) for the JSX, components, and hooks model these types describe.

@@ -1,0 +1,389 @@
+---
+sidebar_position: 2
+title: Design Patterns
+description: Deep dive into classic design patterns adapted to TypeScript and React Native - Adapter, Factory, Strategy, Observer, Repository, DI
+---
+
+import {Callout, FeatureGrid, ComparisonCard} from '@site/src/components/Doc';
+
+# Design Patterns
+
+## Why GoF patterns still matter in 2026
+
+The Gang of Four book is 30 years old, but its patterns name the recurring shapes you'll encounter in any non-trivial codebase. Knowing them lets you:
+
+- **Recognize** when you're reinventing one.
+- **Communicate** with one word what otherwise takes a paragraph.
+- **Choose** the right one instead of inventing a worse version.
+
+Modern TypeScript + React makes some patterns trivial (Observer ≈ hooks), some unnecessary (Singleton — module-scope const), and a few essential (Adapter, Strategy, Repository).
+
+<Callout kind="tip" title="The 7 patterns to internalize">
+**Adapter**, **Factory**, **Strategy**, **Observer**, **Repository**, **Command**, and **Dependency Injection**. Together they cover ~80% of real architecture decisions you'll make.
+</Callout>
+
+---
+
+## 1. Adapter
+
+Wrap a foreign interface to match your app's expectations.
+
+```ts
+// Domain expects this interface
+interface PaymentGateway {
+  charge(amount: number, source: string): Promise<{txId: string}>;
+}
+
+// Stripe SDK has its own shape
+class StripeAdapter implements PaymentGateway {
+  constructor(private stripe: StripeSdk) {}
+  async charge(amount: number, source: string) {
+    const intent = await this.stripe.paymentIntents.create({
+      amount: Math.round(amount * 100),
+      currency: 'usd',
+      payment_method: source,
+      confirm: true,
+    });
+    return {txId: intent.id};
+  }
+}
+
+// PayPal SDK has yet another
+class PayPalAdapter implements PaymentGateway { /* ... */ }
+```
+
+Now the rest of your code speaks `PaymentGateway` and never knows whether Stripe or PayPal is underneath. Switch providers, A/B test, run both — without touching domain code.
+
+**Use cases**: third-party SDKs, native module wrappers, REST/GraphQL backends, analytics providers.
+
+---
+
+## 2. Factory
+
+Encapsulate object construction; vary the type returned by input.
+
+```ts
+function createNotification(type: NotificationType, data: Data): Notification {
+  switch (type) {
+    case 'order':    return new OrderNotification(data);
+    case 'message':  return new MessageNotification(data);
+    case 'system':   return new SystemNotification(data);
+    default: const _: never = type; throw new Error(`Unknown ${type}`);
+  }
+}
+
+// Caller doesn't know about subclasses
+const n = createNotification(payload.type, payload);
+n.display();
+```
+
+In TypeScript with discriminated unions, factories often collapse to one function with a switch. Combine with the **`never` exhaustiveness check** to catch missing types at compile time.
+
+**Use cases**: parsing union-typed payloads, creating concrete adapters, building presentation components based on data type.
+
+---
+
+## 3. Strategy
+
+Encapsulate interchangeable algorithms behind a common interface.
+
+```ts
+interface SortStrategy<T> {
+  sort(items: T[]): T[];
+}
+
+const byPrice: SortStrategy<Product> = {
+  sort: items => [...items].sort((a, b) => a.price - b.price),
+};
+
+const byPopularity: SortStrategy<Product> = {
+  sort: items => [...items].sort((a, b) => b.views - a.views),
+};
+
+const byRelevance: SortStrategy<Product> = {
+  sort: items => [...items].sort(scoreDescending),
+};
+
+function ProductList({strategy}: {strategy: SortStrategy<Product>}) {
+  const sorted = useMemo(() => strategy.sort(products), [strategy]);
+  return <FlatList data={sorted} renderItem={...} />;
+}
+```
+
+Easy to add new strategies without modifying the consumer. Easy to test each in isolation. Easy to swap at runtime based on user choice.
+
+In TypeScript, strategies are often just functions: `(items: T[]) => T[]`. The pattern is the **plug point**, not the class.
+
+---
+
+## 4. Observer
+
+Subjects publish; observers subscribe.
+
+```ts
+type Listener<T> = (value: T) => void;
+
+class Subject<T> {
+  private listeners = new Set<Listener<T>>();
+  subscribe(fn: Listener<T>) {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  }
+  emit(value: T) {
+    this.listeners.forEach(fn => fn(value));
+  }
+}
+
+const orderUpdated = new Subject<Order>();
+
+useEffect(() => {
+  return orderUpdated.subscribe(o => setLatestOrder(o));
+}, []);
+
+orderUpdated.emit(newOrder);
+```
+
+In React, **hooks already are observers**. `useState`, `useReducer`, `useSyncExternalStore`, and Zustand/Jotai stores all implement Observer under the hood. You rarely write the pattern by hand — but understanding it explains why hooks rerender when state changes.
+
+When you do write it: native module event emitters, WebSocket message dispatchers, custom event buses across modules.
+
+---
+
+## 5. Repository
+
+Abstract data access behind an interface that mirrors the domain's needs.
+
+```ts
+interface OrderRepository {
+  findById(id: string): Promise<Order | null>;
+  findByUser(userId: string, opts?: {limit?: number}): Promise<Order[]>;
+  save(order: Order): Promise<void>;
+  delete(id: string): Promise<void>;
+}
+
+class FirestoreOrderRepository implements OrderRepository {
+  async findById(id: string) {
+    const snap = await firestore().collection('orders').doc(id).get();
+    return snap.exists ? OrderMapper.toDomain(snap.data()!) : null;
+  }
+  // ...
+}
+
+class InMemoryOrderRepository implements OrderRepository {
+  private orders = new Map<string, Order>();
+  async findById(id: string) { return this.orders.get(id) ?? null; }
+  // ...
+}
+```
+
+The use cases speak `OrderRepository`. Tests inject `InMemoryOrderRepository`. Production injects `FirestoreOrderRepository`. The domain never imports Firebase.
+
+Pair with **DTOs and mappers** to keep the domain shape independent of the storage shape.
+
+---
+
+## 6. Command
+
+Wrap an action as an object so it can be queued, logged, undone, retried.
+
+```ts
+interface Command {
+  execute(): Promise<void>;
+  undo?(): Promise<void>;
+}
+
+class AddToCartCommand implements Command {
+  constructor(private cart: Cart, private item: Item) {}
+  async execute() { this.cart.add(this.item); }
+  async undo() { this.cart.remove(this.item.id); }
+}
+
+class CommandQueue {
+  private queue: Command[] = [];
+  private history: Command[] = [];
+
+  async run(cmd: Command) {
+    await cmd.execute();
+    this.history.push(cmd);
+  }
+
+  async undoLast() {
+    const cmd = this.history.pop();
+    if (cmd?.undo) await cmd.undo();
+  }
+}
+```
+
+Used for: undo/redo in editors, offline outbox queues (queued commands replay when online), action logging for analytics, retry-on-failure with backoff.
+
+---
+
+## 7. Dependency Injection
+
+Pass dependencies in instead of constructing them inside.
+
+```ts
+// Bad — coupled
+class SignInUser {
+  private auth = new FirebaseAuth();      // hardcoded
+  private repo = new FirestoreUserRepository();
+  async execute(creds: Credentials) { /* ... */ }
+}
+
+// Good — injected
+class SignInUser {
+  constructor(private auth: AuthService, private repo: UserRepository) {}
+  async execute(creds: Credentials) { /* ... */ }
+}
+```
+
+Now you can:
+
+- Test with mock `AuthService` and `UserRepository`.
+- Swap Firebase for Supabase by changing the wiring.
+- Run multiple instances with different deps (e.g., dev vs prod auth).
+
+In React, the DI container is **the provider tree + hooks**:
+
+```tsx
+<UserRepoProvider repo={firestoreRepo}>
+  <App />
+</UserRepoProvider>
+
+function useUserRepo() { return useContext(UserRepoContext); }
+```
+
+Lightweight DI without a container library. For heavier DI (large enterprise apps), **InversifyJS** or **tsyringe** add decorators and metadata-driven injection.
+
+---
+
+## 8. Singleton (mostly unnecessary)
+
+The classic pattern — one instance globally. In modern JS, just export a const from a module:
+
+```ts title="lib/log.ts"
+export const log = createLogger();        // module is evaluated once; this IS a singleton
+```
+
+You don't need a Singleton class. Module scope is the singleton.
+
+The trap: testability. A module-singleton can't be mocked easily; tests need module mocks. For testable singletons, **inject via context** instead.
+
+---
+
+## 9. Builder
+
+Construct complex objects step by step:
+
+```ts
+const query = QueryBuilder
+  .from('users')
+  .where('active', true)
+  .where('age', '>', 18)
+  .orderBy('createdAt', 'desc')
+  .limit(20)
+  .build();
+```
+
+Common in query builders (Drizzle, Kysely, Firebase) and form configurators. Returns `this` from each call to enable chaining.
+
+Modern TypeScript can type the chain so missing `.build()` or out-of-order calls are caught at compile time. Look at how Drizzle types its query builder for inspiration.
+
+---
+
+## 10. Decorator (compose behaviors)
+
+Add behavior to an object/function without modifying it:
+
+```ts
+function withLogging<F extends (...a: any[]) => any>(fn: F, name: string): F {
+  return ((...args) => {
+    log.info(`${name} called`, args);
+    const result = fn(...args);
+    log.info(`${name} returned`, result);
+    return result;
+  }) as F;
+}
+
+const safeCharge = withLogging(charge, 'charge');
+```
+
+Or in classes (with TS decorators, experimental):
+
+```ts
+class OrderService {
+  @logged
+  @retried(3)
+  async place(order: Order) { /* ... */ }
+}
+```
+
+In React, **higher-order components** (HOCs) are the Decorator pattern (mostly replaced by hooks). Custom hooks themselves are decorators of behavior:
+
+```ts
+function useWithLoading<T>(fn: () => Promise<T>) {
+  const [loading, setLoading] = useState(false);
+  return async () => {
+    setLoading(true);
+    try { return await fn(); } finally { setLoading(false); }
+  };
+}
+```
+
+---
+
+## When NOT to use a pattern
+
+<FeatureGrid
+  columns={2}
+  features={[
+    { icon: '🚫', title: 'A class for one method', description: 'class Calculator { add() }. Just export a function.' },
+    { icon: '🚫', title: 'Strategy with one strategy', description: 'Adds an interface and a class for nothing. Inline until you need a second strategy.' },
+    { icon: '🚫', title: 'Repository wrapping one method', description: 'class UserRepo { findById() }. Use a function until the surface grows.' },
+    { icon: '🚫', title: 'DI container for a 3-screen app', description: 'A provider tree is enough. Reserve heavy DI for enterprise scale.' },
+    { icon: '🚫', title: 'Builder for objects with 2 fields', description: '{ name, age } > Person.builder().name().age().build(). Builder pays off only with many fields/permutations.' },
+  ]}
+/>
+
+Patterns add ceremony. Use them when the ceremony pays back in flexibility, testability, or readability.
+
+---
+
+## Patterns and React's idioms
+
+Some GoF patterns map naturally to React:
+
+| Pattern | React equivalent |
+|---|---|
+| Observer | `useState`, `useSyncExternalStore`, Zustand |
+| Strategy | Render props, function props |
+| Factory | Discriminated union switches in render |
+| Decorator | Custom hooks, HOCs |
+| Singleton | Module exports, Context provider |
+| Adapter | Wrapper components (Pressable wrapping native) |
+| Composite | Compound components |
+| Mediator | Reducers, event buses |
+
+Knowing both vocabularies — GoF and React — lets you connect ideas across libraries, languages, and decades of writing.
+
+---
+
+## Key takeaways
+
+<Callout kind="info" title="What to remember">
+- **Adapter** wraps third parties so your domain stays clean.
+- **Factory** centralizes construction; pairs with discriminated unions.
+- **Strategy** = function prop; encapsulates swappable algorithms.
+- **Observer** is built into React; you rarely write it by hand.
+- **Repository** is the workhorse for testable data access.
+- **Command** for undo/redo, outbox queues, retry-on-failure.
+- **DI via constructors or React Context**, not a heavy container.
+- **Module exports replace Singleton** in modern JS.
+- **Builder** for complex chained construction (queries, configs).
+- **Decorator** = custom hooks and HOCs.
+- **Don't add patterns preemptively** — they're tools, not architecture.
+</Callout>
+
+## Next steps
+
+→ Continue to [State Patterns](/docs/patterns/state-patterns) for patterns specific to managing state across screens and time.
