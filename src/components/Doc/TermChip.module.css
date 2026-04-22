@@ -1,0 +1,60 @@
+.chip {
+  display: inline;
+  position: relative;
+  cursor: help;
+  outline: none;
+}
+
+.term {
+  background: linear-gradient(180deg, transparent 70%, rgba(79, 70, 229, 0.18) 70%);
+  padding: 0 0.1em;
+  border-bottom: 1px dashed var(--ifm-color-primary);
+  font-weight: 600;
+  color: var(--ifm-color-primary);
+}
+
+.tooltip {
+  position: absolute;
+  bottom: calc(100% + 0.5rem);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 20;
+  min-width: 240px;
+  max-width: 320px;
+  padding: 0.7rem 0.9rem;
+  background: #0F172A;
+  color: #E2E8F0;
+  font-size: 0.82rem;
+  line-height: 1.5;
+  border-radius: 8px;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.25);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease, transform 0.15s ease;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-weight: 400;
+}
+
+.tooltip::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  border: 6px solid transparent;
+  border-top-color: #0F172A;
+}
+
+.tooltip strong {
+  color: #fff;
+  font-weight: 700;
+}
+
+.chip:hover .tooltip,
+.chip:focus .tooltip,
+.chip:focus-within .tooltip {
+  opacity: 1;
+  transform: translateX(-50%) translateY(-2px);
+}

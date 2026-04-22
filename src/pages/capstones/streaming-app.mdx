@@ -1,0 +1,211 @@
+---
+title: "Capstone: Streaming App Clone"
+description: Build a Netflix-style streaming client with HLS video, downloads, background audio, and PiP.
+---
+
+import CapstoneLayout from '@site/src/components/Capstone/CapstoneLayout';
+import { Callout, StepList, Lab, NextUp, KnowledgeCheck } from '@site/src/components/Doc';
+
+export const meta = {
+  emoji: '🎬',
+  title: 'Streaming App Clone',
+  tagline: 'HLS playback, downloads, background audio, and Netflix-style detail screens.',
+  difficulty: 'Advanced',
+  duration: '3 weeks (~50h)',
+  outcomes: [
+    'Build animated content rails with FlashList',
+    'Play HLS streams with expo-av + adaptive bitrate',
+    'Implement a download queue with pause/resume',
+    'Enable background audio + Picture-in-Picture',
+    'Handle secure signed URLs from CloudFront / Mux',
+    'Track playback analytics without draining battery',
+  ],
+  stack: ['expo-av', 'expo-video', 'FlashList', 'Reanimated 3', 'MMKV', 'expo-task-manager', 'CloudFront signed URLs'],
+  modules: ['Module 09 — Native modules', 'Module 11 — Performance', 'Module 12 — Security', 'Module 08 — Animations'],
+};
+
+<CapstoneLayout meta={meta}>
+
+## The playback reality
+
+Streaming apps are harder than they look because three timelines run concurrently: **the video**, **the JS UI**, and **the system media session**. Dropping any one of them kills the experience.
+
+```mermaid
+flowchart LR
+  UI[React UI] --> V[expo-video player]
+  V --> NM[Native MediaSession]
+  NM --> Lock[Lock screen / Control Center]
+  NM --> BG[Background audio]
+  V --> HLS[HLS master playlist]
+  HLS --> ABR[Adaptive bitrate ladder]
+```
+
+Your abstraction must own all three so you don't leak native state when the React tree unmounts.
+
+## Milestones
+
+<StepList
+  steps={[
+    { title: 'Week 1 — Browse + detail', body: 'Home rails, content detail screen with shared element transition, trailer autoplay.' },
+    { title: 'Week 2 — Playback + downloads', body: 'Full-screen player, gesture controls, download queue with background task.' },
+    { title: 'Week 3 — Background audio + PiP', body: 'MediaSession wiring, lock screen controls, PiP on iOS, release build.' },
+  ]}
+/>
+
+## Step 1 — Rails that hit 120fps
+
+FlashList is non-negotiable for content rails. Estimated item size + key extractor must be precise or you get hitches.
+
+```tsx
+<FlashList
+  horizontal
+  data={row.items}
+  renderItem={({ item }) => <ContentCard item={item} />}
+  estimatedItemSize={160}
+  keyExtractor={(it) => it.id}
+/>
+```
+
+For the detail-screen shared element, use `useAnimatedRef` + `measure()` to read the tapped card's rect, pass it as a route param, and interpolate.
+
+## Step 2 — HLS with expo-video
+
+```tsx
+const player = useVideoPlayer(signedUrl, (p) => {
+  p.loop = false;
+  p.timeUpdateEventInterval = 1.0;
+  p.play();
+});
+
+<VideoView
+  player={player}
+  style={{ flex: 1 }}
+  contentFit="contain"
+  allowsPictureInPicture
+/>
+```
+
+<Callout kind="tip" title="Let the player pick the bitrate">
+Do not override bitrate manually. The HLS player adapts to bandwidth in real time; hard-coding a tier regresses UX on poor connections.
+</Callout>
+
+## Step 3 — Downloads with pause/resume
+
+```ts
+const task = FileSystem.createDownloadResumable(
+  signedUrl,
+  FileSystem.documentDirectory + `offline/${videoId}.mp4`,
+  {},
+  (progress) => setProgress(progress.totalBytesWritten / progress.totalBytesExpectedToWrite),
+);
+
+// Pause
+const savable = await task.pauseAsync();
+await AsyncStorage.setItem(`dl:${videoId}`, JSON.stringify(savable));
+
+// Resume
+const resumable = FileSystem.createDownloadResumable(savable.url, savable.fileUri, savable.options, onProgress, savable.resumeData);
+await resumable.resumeAsync();
+```
+
+Store the resume state so users can resume after app kill.
+
+## Step 4 — Background audio + PiP
+
+```ts
+// Once, at app boot:
+await Audio.setAudioModeAsync({
+  allowsRecordingIOS: false,
+  staysActiveInBackground: true,
+  interruptionModeIOS: InterruptionModeIOS.DoNotMix,
+  playsInSilentModeIOS: true,
+  shouldDuckAndroid: true,
+});
+```
+
+In `app.config.ts`:
+
+```js
+ios: {
+  infoPlist: {
+    UIBackgroundModes: ['audio'],
+  },
+},
+```
+
+Without the `UIBackgroundModes` audio entry, iOS suspends your player the moment the app backgrounds.
+
+## Step 5 — Secure signed URLs
+
+Never hardcode a CDN URL. Your backend mints a short-lived signed URL per play request.
+
+```ts
+const { signedUrl } = await api.video.signedUrl({ videoId, ttlSeconds: 900 });
+```
+
+Revalidate before playback starts. If the URL expires mid-play, `expo-video` throws — catch it and request a fresh URL.
+
+<Lab
+  title="Ship the streaming client v1"
+  goal="A working app with rails, detail screen, full-screen player, downloads that resume after kill, and lock-screen controls."
+  duration="~18h"
+  difficulty="Advanced"
+>
+
+1. Clone the starter (includes a tiny Node CDN with sample HLS manifests).
+2. Build Steps 1–4.
+3. Test: start a playback, lock the device. Audio must continue; lock-screen controls must respond.
+4. Test: start a download, force-kill the app, re-open, tap Resume. Download must pick up within ~1MB of the pause point.
+5. Run an HLS stream on iOS Picture-in-Picture. Verify home-screen mini player.
+
+**Done when:** Users can watch a show, background it, control via lock screen, then return to full player with state intact.
+
+</Lab>
+
+<KnowledgeCheck
+  questions={[
+    {
+      q: 'Why do we mint signed URLs per play request instead of hardcoding the CDN URL?',
+      options: [
+        'Hardcoded URLs violate App Store policy',
+        'Signed URLs expire — if leaked, the exposure window is capped at the TTL',
+        'CDNs cannot serve static URLs',
+        'It reduces latency',
+      ],
+      answer: 1,
+      explain: 'A signed URL with 15-minute TTL means a leaked link is worthless within the hour; a static URL is a permanent scrape target.',
+    },
+    {
+      q: 'What makes iOS suspend your player within seconds of backgrounding?',
+      options: [
+        'Not calling Audio.setAudioModeAsync on boot',
+        'Missing UIBackgroundModes: [\'audio\'] in Info.plist',
+        'Both of the above',
+        'Nothing — iOS always keeps audio playing',
+      ],
+      answer: 2,
+      explain: 'Both are required. The audio mode tells the JS runtime to stay active; the Info.plist entry tells the OS the app has legitimate background audio.',
+    },
+    {
+      q: 'What is the wrong way to handle video quality in an HLS player?',
+      options: [
+        'Let the player negotiate adaptive bitrate with the server',
+        'Hardcode a fixed bitrate ceiling on launch',
+        'Expose a quality selector in the player UI',
+        'Test quality on low-end networks',
+      ],
+      answer: 1,
+      explain: 'Adaptive bitrate is the point of HLS. Hardcoding a ceiling regresses to the worst user on the worst network.',
+    },
+  ]}
+/>
+
+<NextUp
+  items={[
+    { kind: 'prev', title: 'Travel Companion', href: '/capstones/travel-companion', description: 'Offline-first + maps + geofencing.' },
+    { kind: 'next', title: 'Back to all capstones', href: '/capstones', description: 'Pick your next portfolio piece.' },
+    { kind: 'related', title: 'Module 12 — Security', href: '/docs/publishing-deployment/security', description: 'Signed URLs, cert pinning, secrets.' },
+  ]}
+/>
+
+</CapstoneLayout>

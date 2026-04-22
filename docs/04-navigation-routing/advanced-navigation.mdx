@@ -4,24 +4,34 @@ title: Advanced Navigation
 description: Deep dive into nested navigators, typed linking, auth flows, modals, shared element transitions, and state restoration
 ---
 
-import {Diagram, NavigationStackDiagram, Callout, ComparisonCard, FeatureGrid} from '@site/src/components/Doc';
+import {Diagram, NavigationStackDiagram, Callout, ComparisonCard, FeatureGrid, DocHeader, LearningObjectives, Prerequisites, KnowledgeCheck, Lab, NextUp} from '@site/src/components/Doc';
 
 # Advanced Navigation
 
-<div className="module-info">
-  <div className="module-info-item">
-    <div className="label">Module</div>
-    <div className="value">4 of 13</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Duration</div>
-    <div className="value">4 Days</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Difficulty</div>
-    <div className="value">Advanced</div>
-  </div>
-</div>
+<DocHeader
+  module="Module 04 — Navigation & Routing"
+  duration="4 days"
+  readingTime="50 min"
+  difficulty="Advanced"
+  tags={['auth-flow', 'modals', 'shared-elements', 'state-restoration']}
+/>
+
+<LearningObjectives
+  items={[
+    'Swap root navigators for auth/guest flows without losing state',
+    'Compose nested navigators (tabs inside stacks, or vice versa) intentionally',
+    'Implement modal presentation with proper gesture / dismiss semantics',
+    'Add shared element transitions between screens',
+    'Persist and restore navigation state cleanly across cold starts',
+  ]}
+/>
+
+<Prerequisites
+  items={[
+    { label: 'React Navigation', href: '/docs/navigation-routing/react-navigation', level: 'required' },
+    { label: 'Module 05 — Local & Global State', href: '/docs/state-management/local-global-state', level: 'recommended' },
+  ]}
+/>
 
 ## Beyond the basics
 
@@ -383,6 +393,66 @@ useEffect(() => {
 - **`useFocusEffect` + `beforeRemove`** handle analytics and "are you sure?" dialogs cleanly.
 </Callout>
 
+<KnowledgeCheck
+  questions={[
+    {
+      q: 'The safest pattern for auth flows is:',
+      options: [
+        'Conditional root navigator — render the AuthStack or AppStack based on auth state',
+        'Use a global guard in every screen',
+        'Store auth in a Context and redirect on every render',
+        'Hide screens with opacity',
+      ],
+      answer: 0,
+      explain: 'Swapping the root prevents back-button escape into protected screens and lets you reset all history cleanly on sign-out.',
+    },
+    {
+      q: 'Shared element transitions between screens require…',
+      options: [
+        'React Native ScreenTransitions',
+        'Reanimated shared element or expo-router native stack shared-element APIs',
+        'No library — it is built-in',
+        'CSS transitions',
+      ],
+      answer: 1,
+      explain: 'They need a library; the built-in stack transition does not animate shared elements between two different trees.',
+    },
+    {
+      q: 'Why persist navigation state?',
+      options: [
+        'Required by the App Store',
+        'So users coming back after a kill land on the screen they were on — expected modern UX',
+        'For analytics',
+        'For deep linking',
+      ],
+      answer: 1,
+      explain: 'Kill-and-restore is routine; making the user re-navigate to where they were erodes trust and retention.',
+    },
+  ]}
+/>
+
+<Lab
+  title="Auth flow with state restoration"
+  duration="~75 min"
+  difficulty="Advanced"
+  goal="Implement a root-level auth gate that restores the last visited protected screen after sign-in, then re-restores it after app kill."
+>
+
+1. Root navigator reads auth state from a store.
+2. Unauthenticated → AuthStack (sign-in, sign-up, forgot).
+3. Authenticated → AppStack (tabs + detail routes).
+4. On sign-in, replay the "intended route" if one was saved pre-auth.
+5. Persist navigation state via `onStateChange` into MMKV and restore via `initialState`.
+6. Verify: kill during flight, re-open, end up on the same detail screen.
+
+</Lab>
+
 ## Next steps
 
-→ Revisit [React Navigation basics](/docs/navigation-routing/react-navigation) or continue to [State Management](/docs/state-management/local-global-state) for how auth state drives the root swap.
+<NextUp
+  items={[
+    { kind: 'prev', title: 'React Navigation', href: '/docs/navigation-routing/react-navigation', description: 'Fundamentals first.' },
+    { kind: 'next', title: 'Module 05 — Local & Global State', href: '/docs/state-management/local-global-state', description: 'Auth state drives the root swap.' },
+    { kind: 'related', title: 'Module 08 — Animations', href: '/docs/animations-gestures/animations', description: 'Shared element transitions need Reanimated.' },
+  ]}
+/>

@@ -4,24 +4,34 @@ title: Advanced React
 description: Deep dive into Concurrent React, Suspense, useTransition, useDeferredValue, Server Components, compiler, and the React 19 model
 ---
 
-import {Diagram, ComponentLifecycleDiagram, Callout, FeatureGrid, ComparisonCard} from '@site/src/components/Doc';
+import {Diagram, ComponentLifecycleDiagram, Callout, FeatureGrid, ComparisonCard, DocHeader, LearningObjectives, Prerequisites, KnowledgeCheck, Lab, NextUp} from '@site/src/components/Doc';
 
 # Advanced React
 
-<div className="module-info">
-  <div className="module-info-item">
-    <div className="label">Module</div>
-    <div className="value">2 of 13</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Duration</div>
-    <div className="value">4 Days</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Difficulty</div>
-    <div className="value">Advanced</div>
-  </div>
-</div>
+<DocHeader
+  module="Module 02 — React Fundamentals"
+  duration="4 days"
+  readingTime="55 min"
+  difficulty="Advanced"
+  tags={['react-19', 'concurrent', 'suspense', 'compiler']}
+/>
+
+<LearningObjectives
+  items={[
+    'Understand the concurrent renderer: interruptible, prioritized, pausable renders',
+    'Use useTransition and useDeferredValue to keep interactions responsive',
+    'Apply Suspense for data-fetching and code-splitting in RN',
+    'Reason about the React 19 compiler — what it auto-memoizes, what it does not',
+    'Recognize when concurrent features are the fix vs. the wrong tool',
+  ]}
+/>
+
+<Prerequisites
+  items={[
+    { label: 'React Core Concepts', href: '/docs/react-fundamentals/core-concepts', level: 'required' },
+    { label: 'Module 01 — TypeScript with React', href: '/docs/javascript-typescript/typescript-react', level: 'recommended' },
+  ]}
+/>
 
 ## React 19 changes the rendering contract
 
@@ -354,6 +364,65 @@ The compiler relies on these. Violations break auto-memo. The ESLint plugin enfo
 - **Rules of React** are the compiler's contract — enforce with the ESLint plugin.
 </Callout>
 
+<KnowledgeCheck
+  questions={[
+    {
+      q: 'When would you reach for useTransition?',
+      options: [
+        'To batch unrelated state updates',
+        'To mark a state update as low-priority so urgent ones (input, scroll) stay responsive',
+        'To defer all renders',
+        'To avoid useState',
+      ],
+      answer: 1,
+      explain: 'useTransition splits updates into urgent vs. deferred, so typing or scrolling stays at 60fps even while a heavy list re-renders.',
+    },
+    {
+      q: 'The React compiler auto-memoizes…',
+      options: [
+        'Everything — useMemo/useCallback are obsolete',
+        'Components and hook bodies where the compiler can prove inputs are stable — you still write idiomatic React, but explicit memoization becomes largely unnecessary',
+        'Only class components',
+        'Only pure functional components with no hooks',
+      ],
+      answer: 1,
+      explain: 'The compiler inserts memoization where safe. You do not need to plaster useMemo everywhere, but some cases still need explicit control.',
+    },
+    {
+      q: 'What does Suspense for data-fetching actually suspend?',
+      options: [
+        'The entire app',
+        'Rendering of the subtree below the boundary, showing the fallback until a thrown Promise resolves',
+        'The JavaScript thread',
+        'Network requests',
+      ],
+      answer: 1,
+      explain: 'Suspense boundaries catch thrown Promises and render fallbacks until resolution; the rest of the tree stays interactive.',
+    },
+  ]}
+/>
+
+<Lab
+  title="Make a slow list typeable"
+  duration="~60 min"
+  difficulty="Advanced"
+  goal="Given a FlatList of 5,000 items that re-renders on every keystroke of a filter input, use useDeferredValue + memo to keep the input at 60fps."
+>
+
+1. Reproduce the lag: 5,000 rows, each calling an intentionally slow `formatRow()`.
+2. Measure typing jank with the React Profiler.
+3. Introduce `const deferredFilter = useDeferredValue(filter);`; pass it down to the list.
+4. Wrap the row in `React.memo` where needed.
+5. Re-measure. The input must feel instant; the list catches up during idle frames.
+
+</Lab>
+
 ## Next steps
 
-→ Continue to [React Native Architecture](/docs/react-native-core/architecture) to see how this React layer sits on top of the native platform.
+<NextUp
+  items={[
+    { kind: 'prev', title: 'React Core Concepts', href: '/docs/react-fundamentals/core-concepts', description: 'Foundation before the concurrent layer.' },
+    { kind: 'next', title: 'React Native Architecture', href: '/docs/react-native-core/architecture', description: 'How the React layer lives on JSI / Fabric.' },
+    { kind: 'related', title: 'Module 11 — Performance', href: '/docs/performance/react-performance', description: 'Profile, measure, fix.' },
+  ]}
+/>

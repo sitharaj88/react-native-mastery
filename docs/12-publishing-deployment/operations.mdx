@@ -4,24 +4,34 @@ title: Operations & Monitoring
 description: Deep dive into production operations - error tracking, RUM, logging, alerting, on-call, feature flags, kill switches, and OTA rollback
 ---
 
-import {Callout, FeatureGrid, ComparisonCard, LibraryGrid} from '@site/src/components/Doc';
+import {Callout, FeatureGrid, ComparisonCard, LibraryGrid, DocHeader, LearningObjectives, Prerequisites, KnowledgeCheck, Lab, NextUp} from '@site/src/components/Doc';
 
 # Operations & Monitoring
 
-<div className="module-info">
-  <div className="module-info-item">
-    <div className="label">Module</div>
-    <div className="value">12 of 13</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Duration</div>
-    <div className="value">2 Days</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Difficulty</div>
-    <div className="value">Advanced</div>
-  </div>
-</div>
+<DocHeader
+  module="Module 12 — Publishing & Deployment"
+  duration="2 days"
+  readingTime="40 min"
+  difficulty="Advanced"
+  tags={['sentry', 'rum', 'alerting', 'kill-switch', 'rollback']}
+/>
+
+<LearningObjectives
+  items={[
+    'Wire Sentry (or Datadog) with source maps uploaded per release',
+    'Instrument RUM: TTI, navigation timing, API duration',
+    'Design alerting that fires only on customer-impacting issues',
+    'Build kill switches + feature flags to neutralize a bad release',
+    'Rollback safely via EAS Update + staged store releases',
+  ]}
+/>
+
+<Prerequisites
+  items={[
+    { label: 'App Publishing', href: '/docs/publishing-deployment/app-publishing', level: 'required' },
+    { label: 'Module 07 — Backend Services', href: '/docs/firebase-backend/services', level: 'recommended' },
+  ]}
+/>
 
 ## What "shipping it" actually means
 
@@ -339,6 +349,64 @@ if (userOptedIn) {
 - **Privacy**: hash PII, honor opt-outs, declare in manifests.
 </Callout>
 
+<KnowledgeCheck
+  questions={[
+    {
+      q: 'Source maps uploaded to Sentry give you…',
+      options: [
+        'Original file/line in stack traces — without them, production stacks are minified garbage',
+        'Smaller bundle sizes',
+        'Faster builds',
+        'Free performance traces',
+      ],
+      answer: 0,
+      explain: 'Upload source maps per release (EAS has a hook). Otherwise triage takes hours instead of minutes.',
+    },
+    {
+      q: 'Good alerts are…',
+      options: [
+        'Page a human when a metric crosses a threshold tied to user-visible impact',
+        'Email on every error',
+        'Slack the entire company on any crash',
+        'Daily digests only',
+      ],
+      answer: 0,
+      explain: 'Alert fatigue kills teams. Alert on impact, not on every anomaly.',
+    },
+    {
+      q: 'Kill switch is the right tool when…',
+      options: [
+        'A new feature must be turned off globally in minutes without waiting for app review',
+        'You want A/B tests',
+        'You need analytics',
+        'You want to roll back the entire app',
+      ],
+      answer: 0,
+      explain: 'Kill switches (Remote Config) give you an OFF button for JS-guarded features when something breaks.',
+    },
+  ]}
+/>
+
+<Lab
+  title="Wire Sentry + kill switch on a real feature"
+  duration="~60 min"
+  difficulty="Advanced"
+  goal="Enable Sentry with source maps, add a Remote Config kill switch for one feature, and verify both work under a staged failure."
+>
+
+1. Install `@sentry/react-native`, upload source maps via EAS hook.
+2. Add a `new_feature_enabled` Remote Config flag; gate the feature on it.
+3. Intentionally throw in the feature; see the clean stack in Sentry.
+4. Flip the flag off; verify the feature disappears within a minute.
+
+</Lab>
+
 ## Next steps
 
-→ Continue to [New Architecture](/docs/advanced-topics/new-architecture) for the platform changes that affect performance and modules.
+<NextUp
+  items={[
+    { kind: 'prev', title: 'Security', href: '/docs/publishing-deployment/security', description: 'Security incidents drive alerts.' },
+    { kind: 'next', title: 'CI/CD Pipelines', href: '/docs/publishing-deployment/cicd-pipelines', description: 'Automate releases + observability.' },
+    { kind: 'related', title: 'Module 13 — New Architecture', href: '/docs/advanced-topics/new-architecture', description: 'Platform perf also affects observability.' },
+  ]}
+/>

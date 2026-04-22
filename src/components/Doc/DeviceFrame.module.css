@@ -1,0 +1,127 @@
+.figure {
+  margin: 2rem auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.device {
+  position: relative;
+  background: #111827;
+  padding: 14px;
+  box-shadow:
+    0 30px 60px -15px rgba(0, 0, 0, 0.3),
+    0 18px 36px -18px rgba(0, 0, 0, 0.25),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.05);
+}
+
+.iphone {
+  border-radius: 44px;
+  width: 280px;
+  height: 580px;
+  background: linear-gradient(145deg, #1F2937, #0B0F1A);
+}
+
+.android {
+  border-radius: 28px;
+  width: 280px;
+  height: 560px;
+  background: linear-gradient(145deg, #1F2937, #111827);
+}
+
+.tablet {
+  border-radius: 32px;
+  width: 480px;
+  height: 640px;
+  background: linear-gradient(145deg, #1F2937, #0B0F1A);
+  padding: 18px;
+}
+
+.screen {
+  background: #fff;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  justify-content: stretch;
+}
+
+.iphone .screen { border-radius: 32px; }
+.android .screen { border-radius: 18px; }
+.tablet .screen { border-radius: 20px; }
+
+.dark .screen { background: #0B0F1A; color: #F1F5F9; }
+
+.img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.notch {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 100px;
+  height: 26px;
+  background: #0B0F1A;
+  border-radius: 0 0 14px 14px;
+  z-index: 2;
+}
+
+.islandIndicator {
+  position: absolute;
+  top: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 90px;
+  height: 18px;
+  background: #000;
+  border-radius: 999px;
+  z-index: 3;
+}
+
+.androidCamera {
+  position: absolute;
+  top: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 6px;
+  height: 6px;
+  background: #374151;
+  border-radius: 999px;
+  z-index: 2;
+}
+
+.homeBar {
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 110px;
+  height: 4px;
+  background: rgba(255, 255, 255, 0.55);
+  border-radius: 999px;
+  z-index: 2;
+}
+
+.caption {
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+  text-align: center;
+  max-width: 420px;
+  line-height: 1.55;
+  margin: 0;
+}
+
+@media (max-width: 600px) {
+  .iphone, .android { width: 220px; height: 460px; padding: 10px; border-radius: 34px; }
+  .iphone .screen { border-radius: 24px; }
+  .android .screen { border-radius: 14px; }
+  .tablet { width: 100%; max-width: 360px; height: 480px; }
+}

@@ -4,24 +4,34 @@ title: Offline-First
 description: Deep dive into offline-first architecture - persistence, sync, conflict resolution, and the trade-offs that define mobile apps
 ---
 
-import {Callout, ComparisonCard, FeatureGrid} from '@site/src/components/Doc';
+import {Callout, ComparisonCard, FeatureGrid, DocHeader, LearningObjectives, Prerequisites, KnowledgeCheck, Lab, NextUp} from '@site/src/components/Doc';
 
 # Offline-First Architecture
 
-<div className="module-info">
-  <div className="module-info-item">
-    <div className="label">Module</div>
-    <div className="value">6 of 13</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Duration</div>
-    <div className="value">4 Days</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Difficulty</div>
-    <div className="value">Advanced</div>
-  </div>
-</div>
+<DocHeader
+  module="Module 06 — Networking & API"
+  duration="4 days"
+  readingTime="50 min"
+  difficulty="Advanced"
+  tags={['offline-first', 'sync', 'crdt', 'conflict-resolution']}
+/>
+
+<LearningObjectives
+  items={[
+    'Design a local-first store where reads are instant and writes queue',
+    'Choose a conflict resolution strategy: last-write-wins, vector clocks, or CRDTs',
+    'Drain a mutation queue on reconnect without dropping or duplicating',
+    'Communicate sync status in the UI without showing spinners for every action',
+    'Know when WatermelonDB, PowerSync, or a hand-rolled SQLite stack fits',
+  ]}
+/>
+
+<Prerequisites
+  items={[
+    { label: 'Module 05 — Persistence', href: '/docs/state-management/persistence', level: 'required' },
+    { label: 'REST & GraphQL', href: '/docs/networking-api/rest-graphql', level: 'required' },
+  ]}
+/>
 
 ## Why offline-first is the mobile default
 
@@ -282,6 +292,63 @@ Pair with the local cache: incoming messages update the cache; UI re-renders; of
 - **WebSocket with heartbeat + reconnect** for live updates; fall back gracefully offline.
 </Callout>
 
+<KnowledgeCheck
+  questions={[
+    {
+      q: 'Last-write-wins fails when…',
+      options: [
+        'Two users edit the same doc simultaneously — one edit silently wins, the other is lost',
+        'The network is slow',
+        'The server is down',
+        'You use SQLite',
+      ],
+      answer: 0,
+      explain: 'LWW is cheap but lossy under concurrent edits. Good for single-user data, bad for collaborative docs.',
+    },
+    {
+      q: 'Mutation IDs should be:',
+      options: [
+        'Client-generated UUIDs sent alongside the mutation',
+        'Server-assigned after upload',
+        'Incremental integers',
+        'Not used',
+      ],
+      answer: 0,
+      explain: 'Client IDs let the server dedupe retries and the client reconcile success without losing offline-generated records.',
+    },
+    {
+      q: 'Sync status UI should:',
+      options: [
+        'Show spinners per write',
+        'Show a discreet "saving" / "saved" indicator; let reads and edits continue',
+        'Block the UI until reachable',
+        'Disable writes offline',
+      ],
+      answer: 1,
+      explain: 'Local-first means the user never waits. Status is a subtle hint, not a modal block.',
+    },
+  ]}
+/>
+
+<Lab
+  title="Queue-drain pattern for offline writes"
+  duration="~90 min"
+  difficulty="Advanced"
+  goal="Build a writes queue that survives app kill, drains in FIFO on reconnect, and retries with backoff without duplicating."
+>
+
+1. Persist writes in SQLite with `clientId`, `createdAt`, `payload`, `attempts`.
+2. On reconnect (NetInfo), drain in order; on success delete, on failure backoff.
+3. Verify: queue 10 writes offline, kill app, reopen, reconnect — exactly 10 server writes appear.
+
+</Lab>
+
 ## Next steps
 
-→ Continue to [Advanced Networking](/docs/networking-api/advanced-networking) for streaming, WebSockets, and background sync.
+<NextUp
+  items={[
+    { kind: 'prev', title: 'REST & GraphQL', href: '/docs/networking-api/rest-graphql', description: 'The online counterpart.' },
+    { kind: 'next', title: 'Advanced Networking', href: '/docs/networking-api/advanced-networking', description: 'Streams + background sync.' },
+    { kind: 'related', title: 'Capstone — Travel Companion', href: '/capstones/travel-companion', description: 'Offline-first end-to-end.' },
+  ]}
+/>

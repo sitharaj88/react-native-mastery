@@ -4,24 +4,34 @@ title: Lists & Input
 description: Deep dive into virtualized lists, FlatList/FlashList/SectionList, keyboard handling, and high-performance input patterns
 ---
 
-import {Callout, ComparisonCard, FeatureGrid} from '@site/src/components/Doc';
+import {Callout, ComparisonCard, FeatureGrid, DocHeader, LearningObjectives, Prerequisites, KnowledgeCheck, Lab, NextUp} from '@site/src/components/Doc';
 
 # Lists & Input
 
-<div className="module-info">
-  <div className="module-info-item">
-    <div className="label">Module</div>
-    <div className="value">3 of 13</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Duration</div>
-    <div className="value">3 Days</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Difficulty</div>
-    <div className="value">Intermediate</div>
-  </div>
-</div>
+<DocHeader
+  module="Module 03 — React Native Core"
+  duration="3 days"
+  readingTime="45 min"
+  difficulty="Intermediate"
+  tags={['flatlist', 'flashlist', 'virtualization', 'keyboard']}
+/>
+
+<LearningObjectives
+  items={[
+    'Pick between FlatList, SectionList, and FlashList with intent',
+    'Set estimatedItemSize and keyExtractor correctly — they decide frame time',
+    'Apply getItemLayout when rows are fixed height',
+    'Handle the keyboard on forms without resorting to absolute-position hacks',
+    'Profile list jank and know which prop actually fixes it',
+  ]}
+/>
+
+<Prerequisites
+  items={[
+    { label: 'Core Components', href: '/docs/react-native-core/core-components', level: 'required' },
+    { label: 'Module 02 — Advanced React (memoization)', href: '/docs/react-fundamentals/advanced-react', level: 'recommended' },
+  ]}
+/>
 
 ## Why lists are the #1 performance bottleneck
 
@@ -292,6 +302,65 @@ On iOS this shows the native rubber-band spinner. On Android, it's the material-
 - **`react-native-keyboard-controller`** is the modern answer to keyboard avoidance.
 </Callout>
 
+<KnowledgeCheck
+  questions={[
+    {
+      q: 'Your FlatList stutters when scrolling fast. First thing to check:',
+      options: [
+        'The server response size',
+        'keyExtractor returning stable unique IDs, and renderItem wrapped in React.memo',
+        'The number of items',
+        'Upgrading RN',
+      ],
+      answer: 1,
+      explain: 'Unstable keys force React to remount rows; un-memoized renderItem re-renders siblings on every pass. Those two fixes usually erase 80% of list jank.',
+    },
+    {
+      q: 'When do you prefer FlashList over FlatList?',
+      options: [
+        'When items are heavy, the list is long, or you ship to low-end Android',
+        'Never — FlatList is faster',
+        'When items are all identical and fixed-height',
+        'Only for horizontal lists',
+      ],
+      answer: 0,
+      explain: 'FlashList recycles views from a pool — night-and-day on long lists and mid-range devices.',
+    },
+    {
+      q: 'Most reliable modern keyboard-avoiding strategy:',
+      options: [
+        'KeyboardAvoidingView with platform-specific behavior',
+        'react-native-keyboard-controller: single API, deterministic, handles inset math',
+        'Manual paddingBottom based on Dimensions',
+        'Absolute positioning',
+      ],
+      answer: 1,
+      explain: 'KeyboardAvoidingView is painful to tune. react-native-keyboard-controller has become the community default.',
+    },
+  ]}
+/>
+
+<Lab
+  title="Optimize a 10,000-row feed"
+  duration="~60 min"
+  difficulty="Intermediate"
+  goal="Given a feed with 10k items that drops frames on scroll, bring scroll FPS to 60 on a mid-range Android."
+>
+
+1. Start from the slow list. Profile with React DevTools + Perfetto.
+2. Fix keyExtractor first — use stable IDs.
+3. Wrap the row in React.memo + stable callbacks via useCallback.
+4. Swap FlatList → FlashList. Set estimatedItemSize.
+5. Compare profiler traces before/after.
+
+</Lab>
+
 ## Next steps
 
-→ Continue to [Forms & Validation](/docs/react-native-core/forms-validation) for advanced form patterns, or [Performance Optimization](/docs/performance/react-performance) for profiling.
+<NextUp
+  items={[
+    { kind: 'prev', title: 'Core Components', href: '/docs/react-native-core/core-components', description: 'The primitives inside your renderItem.' },
+    { kind: 'next', title: 'Styling & Responsive Design', href: '/docs/react-native-core/styling-responsive', description: 'Flexbox, themes, design tokens.' },
+    { kind: 'related', title: 'Module 11 — React Performance', href: '/docs/performance/react-performance', description: 'Profiler, memoization, cost models.' },
+  ]}
+/>

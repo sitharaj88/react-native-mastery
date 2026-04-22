@@ -4,24 +4,34 @@ title: Authentication
 description: Deep dive into authentication - identity, JWTs, OAuth 2.0, secure token storage, Firebase Auth, and biometrics
 ---
 
-import {Diagram, AuthFlowDiagram, Callout, ComparisonCard, FeatureGrid} from '@site/src/components/Doc';
+import {Diagram, AuthFlowDiagram, Callout, ComparisonCard, FeatureGrid, DocHeader, LearningObjectives, Prerequisites, KnowledgeCheck, Lab, NextUp} from '@site/src/components/Doc';
 
 # Authentication
 
-<div className="module-info">
-  <div className="module-info-item">
-    <div className="label">Module</div>
-    <div className="value">7 of 13</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Duration</div>
-    <div className="value">1 Week</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Difficulty</div>
-    <div className="value">Advanced</div>
-  </div>
-</div>
+<DocHeader
+  module="Module 07 — Firebase & Backend"
+  duration="1 week"
+  readingTime="55 min"
+  difficulty="Advanced"
+  tags={['auth', 'jwt', 'oauth', 'biometrics', 'firebase-auth']}
+/>
+
+<LearningObjectives
+  items={[
+    'Understand the JWT lifecycle: issuance, refresh, revocation',
+    'Implement OAuth 2.0 + PKCE safely from a mobile client',
+    'Store tokens in the OS keystore, not AsyncStorage',
+    'Add biometric unlock without weakening security',
+    'Integrate Firebase Auth and know when to reach for a custom solution',
+  ]}
+/>
+
+<Prerequisites
+  items={[
+    { label: 'Module 05 — Persistence', href: '/docs/state-management/persistence', level: 'required' },
+    { label: 'Module 06 — REST & GraphQL', href: '/docs/networking-api/rest-graphql', level: 'required' },
+  ]}
+/>
 
 ## Identity 101 — two words, different jobs
 
@@ -321,6 +331,64 @@ Three signals should trigger re-authentication even with a valid token:
 - Implement **silent refresh** with request queuing and token rotation.
 </Callout>
 
+<KnowledgeCheck
+  questions={[
+    {
+      q: 'Mobile OAuth 2.0 must use PKCE because…',
+      options: [
+        'Mobile apps cannot keep a client secret; PKCE is the secretless flow that prevents auth-code interception',
+        'It is faster',
+        'Apple requires it',
+        'It reduces token size',
+      ],
+      answer: 0,
+      explain: 'Mobile binaries can be decompiled. PKCE adds a per-request challenge so intercepting the auth code is useless.',
+    },
+    {
+      q: 'Where do refresh tokens belong on-device?',
+      options: [
+        'AsyncStorage',
+        'SecureStore / Keychain / Keystore — OS-protected, optionally guarded by biometrics',
+        'MMKV',
+        'Redux',
+      ],
+      answer: 1,
+      explain: 'Refresh tokens can reissue access tokens — treat them like vault items. Plain storage is not enough.',
+    },
+    {
+      q: 'Biometric unlock should…',
+      options: [
+        'Replace the password',
+        'Gate access to a locally-stored token — the token still must be validated by the server',
+        'Be optional only',
+        'Use the device serial as fallback',
+      ],
+      answer: 1,
+      explain: 'Biometrics protect the token at rest; they don\'t substitute for server validation.',
+    },
+  ]}
+/>
+
+<Lab
+  title="Implement OAuth + PKCE with biometric gate"
+  duration="~75 min"
+  difficulty="Advanced"
+  goal="Sign in with an OAuth provider using PKCE, store the refresh token in Keychain/Keystore behind a biometric prompt."
+>
+
+1. Use `expo-auth-session` for PKCE.
+2. On success, store the refresh token via `expo-secure-store` with `requireAuthentication: true`.
+3. On app open: biometric prompt → fetch refresh token → exchange for access token.
+4. Fallback: PIN/password reauth.
+
+</Lab>
+
 ## Next steps
 
-→ Revisit [REST & GraphQL](/docs/networking-api/rest-graphql) to see how auth tokens flow through your networking layer, or explore [Clean Architecture](/docs/architecture/clean-architecture) to structure auth use-cases.
+<NextUp
+  items={[
+    { kind: 'prev', title: 'Module 06 — REST & GraphQL', href: '/docs/networking-api/rest-graphql', description: 'Where tokens ride.' },
+    { kind: 'next', title: 'Database & Storage', href: '/docs/firebase-backend/database-storage', description: 'Firestore / RTDB with auth context.' },
+    { kind: 'related', title: 'Clean Architecture', href: '/docs/architecture/clean-architecture', description: 'Structure auth as use-cases.' },
+  ]}
+/>

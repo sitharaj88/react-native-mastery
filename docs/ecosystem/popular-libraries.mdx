@@ -4,24 +4,33 @@ title: Popular Libraries
 description: Curated catalog of the most-used React Native libraries across state, navigation, UI, forms, animation, networking, storage, native features, testing, and DevOps
 ---
 
-import {LibraryGrid, Callout, FeatureGrid} from '@site/src/components/Doc';
+import {LibraryGrid, Callout, FeatureGrid, DocHeader, LearningObjectives, Prerequisites, NextUp} from '@site/src/components/Doc';
 
 # The React Native Ecosystem
 
-<div className="module-info">
-  <div className="module-info-item">
-    <div className="label">Category</div>
-    <div className="value">Ecosystem</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Libraries</div>
-    <div className="value">70+</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Difficulty</div>
-    <div className="value">All levels</div>
-  </div>
-</div>
+<DocHeader
+  module="Ecosystem"
+  duration="reference"
+  readingTime="15 min (skim), 45 min (deep)"
+  difficulty="Beginner"
+  tags={['libraries', 'tools', 'catalog', 'stack']}
+/>
+
+<LearningObjectives
+  items={[
+    'Know the ~20 libraries enterprise RN teams actually reach for in 2026',
+    'Pick a library by requirement, not hype',
+    'Recognize when a library is a temporary patch vs. a lasting dep',
+    'Spot abandoned or non-New-Architecture-ready deps before they bite',
+    'Bookmark this page as your team\'s shared reference',
+  ]}
+/>
+
+<Prerequisites
+  items={[
+    { label: 'Module 03 — Core Components', href: '/docs/react-native-core/core-components', level: 'recommended' },
+  ]}
+/>
 
 React Native's strength isn't the framework alone — it's the **mature ecosystem** around it. This page is a curated, opinionated catalog of the libraries enterprise teams actually reach for in 2024–2025.
 
@@ -812,4 +821,10 @@ From tiny atom stores to enterprise-grade Redux setups, the state layer has the 
 
 ## Next steps
 
-→ Continue to [Module 1 — JavaScript & TypeScript Foundation](/docs/javascript-typescript/es6-essentials), or dive straight into [React Native Core](/docs/react-native-core/architecture).
+<NextUp
+  items={[
+    { kind: 'next', title: 'Module 01 — JavaScript & TypeScript', href: '/docs/javascript-typescript/es6-essentials', description: 'Start the curriculum.' },
+    { kind: 'related', title: 'Capstone projects', href: '/capstones', description: 'Each uses a real subset of this catalog.' },
+    { kind: 'related', title: 'Glossary', href: '/glossary', description: 'Look up unfamiliar terms as you browse.' },
+  ]}
+/>

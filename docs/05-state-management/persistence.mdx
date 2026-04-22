@@ -4,24 +4,34 @@ title: Persistence
 description: Deep dive into data persistence in React Native - AsyncStorage, MMKV, SQLite, SecureStore, encryption, and store rehydration
 ---
 
-import {Callout, FeatureGrid, ComparisonCard, LibraryGrid} from '@site/src/components/Doc';
+import {Callout, FeatureGrid, ComparisonCard, LibraryGrid, DocHeader, LearningObjectives, Prerequisites, KnowledgeCheck, Lab, NextUp} from '@site/src/components/Doc';
 
 # Persistence
 
-<div className="module-info">
-  <div className="module-info-item">
-    <div className="label">Module</div>
-    <div className="value">5 of 13</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Duration</div>
-    <div className="value">2 Days</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Difficulty</div>
-    <div className="value">Intermediate</div>
-  </div>
-</div>
+<DocHeader
+  module="Module 05 — State Management"
+  duration="2 days"
+  readingTime="35 min"
+  difficulty="Intermediate"
+  tags={['mmkv', 'sqlite', 'securestore', 'encryption', 'rehydration']}
+/>
+
+<LearningObjectives
+  items={[
+    'Choose the right storage: MMKV (fast KV), SQLite (relational), SecureStore (secrets)',
+    'Migrate schema versions safely on app upgrade',
+    'Design a rehydration strategy that never shows stale UI',
+    'Encrypt sensitive data at rest using the OS keystore',
+    'Handle cross-platform quirks: Android Keystore vs iOS Keychain',
+  ]}
+/>
+
+<Prerequisites
+  items={[
+    { label: 'Local & Global State', href: '/docs/state-management/local-global-state', level: 'required' },
+    { label: 'Module 12 — Security', href: '/docs/publishing-deployment/security', level: 'recommended' },
+  ]}
+/>
 
 ## Choose the right storage for the job
 
@@ -400,6 +410,58 @@ Run once on app start. Fast even for thousands of keys.
 - **One-shot migration** from AsyncStorage on first launch.
 </Callout>
 
+<KnowledgeCheck
+  questions={[
+    {
+      q: 'You need synchronous writes from worklets. Pick:',
+      options: ['AsyncStorage', 'MMKV', 'SQLite', 'SecureStore'],
+      answer: 1,
+      explain: 'MMKV is JSI-based and synchronous; the others cross to native asynchronously and cannot be called from worklets.',
+    },
+    {
+      q: 'Auth tokens belong in:',
+      options: [
+        'AsyncStorage — easy',
+        'expo-secure-store / react-native-keychain — OS-backed encrypted storage',
+        'MMKV with encryption',
+        'Redux persist',
+      ],
+      answer: 1,
+      explain: 'Secrets require OS keystore APIs. Plain KV (even MMKV encrypted) is weaker because the key can leak.',
+    },
+    {
+      q: 'Migration strategy for an existing persisted store:',
+      options: [
+        'Add a version number to persisted payload and run sequential migrators on load',
+        'Clear all local data on upgrade',
+        'Ignore old data',
+        'Version lock users',
+      ],
+      answer: 0,
+      explain: 'Versioned payloads + chained migrators let you evolve storage without losing user data.',
+    },
+  ]}
+/>
+
+<Lab
+  title="Add encrypted token persistence"
+  duration="~40 min"
+  difficulty="Intermediate"
+  goal="Wire auth tokens through SecureStore with a migration from an older MMKV location, and a rehydration gate that blocks the UI until ready."
+>
+
+1. Check MMKV for a legacy `auth.token`; if found, move to SecureStore and clear.
+2. On app boot, show a splash until hydration + migration completes.
+3. Ensure the flow works offline and on first install (no legacy key).
+
+</Lab>
+
 ## Next steps
 
-→ Continue to [Database & Storage (Firebase)](/docs/firebase-backend/database-storage) for the cloud counterpart.
+<NextUp
+  items={[
+    { kind: 'prev', title: 'Modern State Patterns', href: '/docs/state-management/modern-state', description: 'Where persisted state slots in.' },
+    { kind: 'next', title: 'Module 06 — REST & GraphQL', href: '/docs/networking-api/rest-graphql', description: 'Server state paired with local cache.' },
+    { kind: 'related', title: 'Firebase Database & Storage', href: '/docs/firebase-backend/database-storage', description: 'Cloud counterpart.' },
+  ]}
+/>

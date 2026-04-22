@@ -1,0 +1,132 @@
+.header {
+  margin: 0 0 1.5rem;
+  padding: 1.25rem 1.5rem;
+  background: var(--surface-secondary, #F8FAFC);
+  border: 1px solid var(--border-default, #E2E8F0);
+  border-radius: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  align-items: center;
+  justify-content: space-between;
+}
+
+[data-theme='dark'] .header {
+  background: rgba(17, 24, 39, 0.5);
+  border-color: rgba(148, 163, 184, 0.14);
+}
+
+.metaRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.pillPrimary,
+.pill,
+.pillMuted {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 0.3rem 0.75rem;
+  border-radius: 999px;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.pillPrimary {
+  color: var(--ifm-color-primary);
+  background: var(--brand-gradient-subtle, rgba(79,70,229,0.08));
+  border: 1px solid rgba(79,70,229,0.2);
+}
+
+.pill {
+  color: var(--text-secondary);
+  background: var(--surface-primary);
+  border: 1px solid var(--border-default);
+}
+
+[data-theme='dark'] .pill {
+  background: rgba(15, 23, 42, 0.6);
+  border-color: rgba(148, 163, 184, 0.14);
+}
+
+.pillMuted {
+  color: var(--text-tertiary);
+  background: transparent;
+  border: 1px dashed var(--border-default);
+}
+
+.diffBeginner { color: #047857; border-color: rgba(16,185,129,0.3); background: rgba(16,185,129,0.08); }
+.diffIntermediate { color: #B45309; border-color: rgba(245,158,11,0.3); background: rgba(245,158,11,0.08); }
+.diffAdvanced { color: #B91C1C; border-color: rgba(239,68,68,0.3); background: rgba(239,68,68,0.08); }
+
+[data-theme='dark'] .diffBeginner { color: #6EE7B7; }
+[data-theme='dark'] .diffIntermediate { color: #FCD34D; }
+[data-theme='dark'] .diffAdvanced { color: #FCA5A5; }
+
+.tagRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.tag {
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: var(--text-tertiary);
+  padding: 0.15rem 0.55rem;
+  background: transparent;
+}
+
+.progressBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.55rem 1.1rem;
+  background: var(--surface-primary);
+  border: 1.5px solid var(--border-default);
+  border-radius: 999px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: all 0.15s ease;
+  font-family: inherit;
+}
+
+[data-theme='dark'] .progressBtn {
+  background: rgba(15, 23, 42, 0.6);
+  border-color: rgba(148, 163, 184, 0.2);
+}
+
+.progressBtn:hover {
+  border-color: var(--ifm-color-primary);
+  color: var(--ifm-color-primary);
+}
+
+.progressIcon {
+  font-size: 1rem;
+  line-height: 1;
+  font-weight: 700;
+}
+
+.progressDone {
+  background: rgba(16, 185, 129, 0.1);
+  border-color: #10B981;
+  color: #047857;
+}
+
+[data-theme='dark'] .progressDone {
+  color: #6EE7B7;
+  background: rgba(16, 185, 129, 0.15);
+}
+
+.progressDone:hover {
+  background: rgba(16, 185, 129, 0.15);
+  border-color: #10B981;
+  color: #047857;
+}

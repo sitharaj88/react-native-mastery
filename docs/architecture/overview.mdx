@@ -4,9 +4,34 @@ title: Architecture Overview
 description: Deep dive into application architecture - layered design, separation of concerns, dependency direction, and the architectures that scale
 ---
 
-import {Diagram, ArchDiagram, Callout, FeatureGrid, ComparisonCard} from '@site/src/components/Doc';
+import {Diagram, ArchDiagram, Callout, FeatureGrid, ComparisonCard, DocHeader, LearningObjectives, Prerequisites, KnowledgeCheck, Lab, NextUp} from '@site/src/components/Doc';
 
 # Architecture Overview
+
+<DocHeader
+  module="Reference — Architecture Guide"
+  duration="reference"
+  readingTime="35 min"
+  difficulty="Intermediate"
+  tags={['architecture', 'layered-design', 'dependency-direction']}
+/>
+
+<LearningObjectives
+  items={[
+    'Recognize the four properties of a healthy mobile architecture',
+    'Contrast layered, feature-sliced, and clean architectures',
+    'Understand dependency direction and why it matters',
+    'Pick the right architecture for your app\'s size and longevity',
+    'Recognize when architecture has drifted and what to do about it',
+  ]}
+/>
+
+<Prerequisites
+  items={[
+    { label: 'Module 02 — React Core Concepts', href: '/docs/react-fundamentals/core-concepts', level: 'required' },
+    { label: 'Module 05 — Local & Global State', href: '/docs/state-management/local-global-state', level: 'recommended' },
+  ]}
+/>
 
 ## Why architecture is the leverage point
 
@@ -325,6 +350,64 @@ Five minutes of discipline per PR. Years of compounding velocity.
 - **Small teams**: pragmatic. **Large teams**: explicit ports. **Evolve in between**.
 </Callout>
 
+<KnowledgeCheck
+  questions={[
+    {
+      q: 'The single best heuristic for a healthy module is…',
+      options: [
+        'Fewer than 100 lines',
+        'One reason to change — bounded by a concern, not a component count',
+        'No dependencies',
+        'All pure functions',
+      ],
+      answer: 1,
+      explain: 'Single-responsibility scales with codebase size. Line counts do not.',
+    },
+    {
+      q: 'Dependencies should point…',
+      options: [
+        'Inward — UI depends on use cases; use cases never depend on UI',
+        'Outward',
+        'Bi-directional',
+        'From largest module to smallest',
+      ],
+      answer: 0,
+      explain: 'Inward-pointing dependencies keep the business core framework-independent and unit-testable.',
+    },
+    {
+      q: 'Feature-sliced beats type-based folders when…',
+      options: [
+        'You have more than 5 features, multiple teams, or long-lived code',
+        'You have only one screen',
+        'The app is web-only',
+        'Never',
+      ],
+      answer: 0,
+      explain: 'Feature-sliced aligns folders with the ways the app actually evolves.',
+    },
+  ]}
+/>
+
+<Lab
+  title="Audit your current app\'s architecture"
+  duration="~60 min"
+  difficulty="Intermediate"
+  goal="Produce a 1-page audit of an existing codebase: which layers exist, which dependencies go the wrong way, what\'s the highest-leverage refactor."
+>
+
+1. Map modules vs responsibilities.
+2. Spot inverted dependencies (UI importing services importing UI).
+3. Score the four properties (1–5 each).
+4. Pick the top 1 thing to fix next sprint.
+
+</Lab>
+
 ## Next steps
 
-→ Continue to [Clean Architecture](/docs/architecture/clean-architecture) for the deep dive on layers, ports, and use cases.
+<NextUp
+  items={[
+    { kind: 'next', title: 'Project Structure', href: '/docs/architecture/project-structure', description: 'Folders that make the architecture real.' },
+    { kind: 'related', title: 'Clean Architecture', href: '/docs/architecture/clean-architecture', description: 'Layers, ports, use cases.' },
+    { kind: 'related', title: 'Design Patterns', href: '/docs/patterns/design-patterns', description: 'Vocabulary that plugs into architecture.' },
+  ]}
+/>

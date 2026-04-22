@@ -5,24 +5,34 @@ sidebar_position: 4
 description: Automated build, test, and release pipelines with GitHub Actions, Fastlane, and EAS Build for React Native
 ---
 
-import {Diagram, Callout} from '@site/src/components/Doc';
+import {Diagram, Callout, DocHeader, LearningObjectives, Prerequisites, KnowledgeCheck, Lab, NextUp} from '@site/src/components/Doc';
 
 # CI/CD Pipelines
 
-<div className="module-info">
-  <div className="module-info-item">
-    <div className="label">Duration</div>
-    <div className="value">4 Hours</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Level</div>
-    <div className="value">Advanced</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Prerequisites</div>
-    <div className="value">Testing, Publishing</div>
-  </div>
-</div>
+<DocHeader
+  module="Module 12 — Publishing & Deployment"
+  duration="4 hours"
+  readingTime="30 min"
+  difficulty="Advanced"
+  tags={['github-actions', 'eas', 'fastlane', 'release']}
+/>
+
+<LearningObjectives
+  items={[
+    'Structure a pipeline that gates merges on lint, test, and type-check',
+    'Build signed iOS + Android via EAS Build from CI',
+    'Automate store submission with `eas submit` or Fastlane',
+    'Use GitHub environments + required reviewers for production gates',
+    'Cache Metro + Gradle + CocoaPods aggressively',
+  ]}
+/>
+
+<Prerequisites
+  items={[
+    { label: 'Unit & E2E Testing', href: '/docs/testing-qa/unit-testing', level: 'required' },
+    { label: 'App Publishing', href: '/docs/publishing-deployment/app-publishing', level: 'required' },
+  ]}
+/>
 
 ## Pipeline Architecture
 
@@ -555,7 +565,64 @@ detox-ios:
         path: artifacts/
 ```
 
-## Next Steps
+<KnowledgeCheck
+  questions={[
+    {
+      q: 'Merge gates should include…',
+      options: [
+        'Lint, type-check, unit tests — ideally under 5 minutes total',
+        'Full E2E on every PR',
+        'Nothing — trust devs',
+        'Only snapshot tests',
+      ],
+      answer: 0,
+      explain: 'Fast gates run on every PR. E2E runs on main / pre-release due to cost and time.',
+    },
+    {
+      q: 'EAS Build is preferred in CI because…',
+      options: [
+        'It handles signing, caches native deps, and removes the "my Mac is the only one that can build iOS" problem',
+        'It is faster than local',
+        'It replaces npm install',
+        'It is free for everything',
+      ],
+      answer: 0,
+      explain: 'Credential automation + cloud Mac VMs eliminate the most painful parts of iOS CI.',
+    },
+    {
+      q: 'Production release should require…',
+      options: [
+        'A GitHub environment with required reviewers + a tag-triggered workflow',
+        'Auto-deploy on every main push',
+        'A manual CLI invocation from a laptop',
+        'A Slack message',
+      ],
+      answer: 0,
+      explain: 'Gate production on human approval + a tag. You want intent, not accident.',
+    },
+  ]}
+/>
 
-- [Security](/docs/publishing-deployment/security) — securing your CI/CD pipeline
-- [Performance](/docs/performance/react-performance) — performance testing in CI
+<Lab
+  title="End-to-end release pipeline"
+  duration="~120 min"
+  difficulty="Advanced"
+  goal="Build a GitHub Actions pipeline that lints, tests, builds via EAS on tag, and requires manual approval before submit."
+>
+
+1. PR workflow: lint + test + type-check, under 5 min.
+2. Release workflow on git tag: EAS Build → EAS Submit, gated by environment approval.
+3. Cache Metro, Gradle, CocoaPods between runs.
+4. Verify: create a v0.1.0 tag; pipeline drives to TestFlight.
+
+</Lab>
+
+## Next steps
+
+<NextUp
+  items={[
+    { kind: 'prev', title: 'Operations', href: '/docs/publishing-deployment/operations', description: 'The monitoring pipeline pairs with CI.' },
+    { kind: 'next', title: 'Module 13 — New Architecture', href: '/docs/advanced-topics/new-architecture', description: 'What to adopt next.' },
+    { kind: 'related', title: 'Quality Tooling', href: '/docs/testing-qa/quality-tooling', description: 'The checks CI enforces.' },
+  ]}
+/>

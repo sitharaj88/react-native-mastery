@@ -4,24 +4,34 @@ title: REST & GraphQL
 description: Deep dive into HTTP networking, REST architecture, GraphQL, caching strategies, and the libraries that make them production-grade
 ---
 
-import {Diagram, NetworkingDiagram, Callout, ComparisonCard, FeatureGrid, LibraryGrid} from '@site/src/components/Doc';
+import {Diagram, NetworkingDiagram, Callout, ComparisonCard, FeatureGrid, LibraryGrid, DocHeader, LearningObjectives, Prerequisites, KnowledgeCheck, Lab, NextUp} from '@site/src/components/Doc';
 
 # REST & GraphQL Networking
 
-<div className="module-info">
-  <div className="module-info-item">
-    <div className="label">Module</div>
-    <div className="value">6 of 13</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Duration</div>
-    <div className="value">1 Week</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Difficulty</div>
-    <div className="value">Intermediate</div>
-  </div>
-</div>
+<DocHeader
+  module="Module 06 — Networking & API"
+  duration="1 week"
+  readingTime="55 min"
+  difficulty="Intermediate"
+  tags={['rest', 'graphql', 'tanstack-query', 'caching']}
+/>
+
+<LearningObjectives
+  items={[
+    'Structure REST clients for predictable error handling and retries',
+    'Decide when GraphQL beats REST for your app — and when it does not',
+    'Use TanStack Query to cache, refetch, and mutate server state',
+    'Design optimistic updates that roll back on failure',
+    'Add auth headers and refresh tokens without racing',
+  ]}
+/>
+
+<Prerequisites
+  items={[
+    { label: 'Module 05 — Local & Global State', href: '/docs/state-management/local-global-state', level: 'required' },
+    { label: 'Module 01 — TypeScript Fundamentals', href: '/docs/javascript-typescript/typescript-fundamentals', level: 'recommended' },
+  ]}
+/>
 
 ## Why networking is harder than it looks
 
@@ -381,6 +391,64 @@ useQuery({
 - **GraphQL shines** for deeply relational data and multiple client surfaces; REST is fine for CRUD and simple APIs.
 </Callout>
 
+<KnowledgeCheck
+  questions={[
+    {
+      q: 'TanStack Query\'s queryKey must include…',
+      options: [
+        'Just the resource name',
+        'Every variable the request depends on — IDs, filters, pagination — so cache keys are correctly unique',
+        'The URL only',
+        'The auth token',
+      ],
+      answer: 1,
+      explain: 'If two filters resolve to the same key, one\'s data overwrites the other. Include all variables.',
+    },
+    {
+      q: 'An optimistic mutation must do which three things:',
+      options: [
+        'Snapshot current cache, apply optimistic update, rollback on error',
+        'Fetch twice',
+        'Use useEffect',
+        'Call the API synchronously',
+      ],
+      answer: 0,
+      explain: 'Snapshot → apply → on error, restore; on success, invalidate. That\'s the canonical lifecycle.',
+    },
+    {
+      q: 'Token-refresh race conditions are usually fixed by…',
+      options: [
+        'A queue/promise singleton: first 401 triggers refresh; concurrent callers await the same promise',
+        'Local locking with setTimeout',
+        'Never firing parallel requests',
+        'Ignoring 401s',
+      ],
+      answer: 0,
+      explain: 'One in-flight refresh promise shared across callers ensures you don\'t hammer the refresh endpoint.',
+    },
+  ]}
+/>
+
+<Lab
+  title="Wire TanStack Query with auth refresh"
+  duration="~75 min"
+  difficulty="Intermediate"
+  goal="Build a typed API layer with query hooks, an axios interceptor that handles 401 with a single-flight refresh, and optimistic update on a like button."
+>
+
+1. axios instance + interceptors (auth header injection + 401 refresh queue).
+2. `useProduct(id)`, `useToggleLike(id)` — typed hooks.
+3. On like: optimistic update; rollback on error.
+4. Test: block network mid-request, confirm rollback fires.
+
+</Lab>
+
 ## Next steps
 
-→ Continue to [Advanced Networking](/docs/networking-api/advanced-networking) for offline-first patterns, background sync, and WebSocket integration.
+<NextUp
+  items={[
+    { kind: 'prev', title: 'Module 05 — Persistence', href: '/docs/state-management/persistence', description: 'Cache layers that pair with server state.' },
+    { kind: 'next', title: 'Advanced Networking', href: '/docs/networking-api/advanced-networking', description: 'WebSockets, SSE, file uploads.' },
+    { kind: 'related', title: 'Offline-first', href: '/docs/networking-api/offline-first', description: 'The network-unreliable world.' },
+  ]}
+/>

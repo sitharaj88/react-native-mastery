@@ -4,24 +4,34 @@ title: Device Features
 description: Deep dive into accessing device hardware - camera, location, sensors, biometrics, NFC, BLE, and the libraries that wrap them
 ---
 
-import {Callout, FeatureGrid, ComparisonCard, LibraryGrid} from '@site/src/components/Doc';
+import {Callout, FeatureGrid, ComparisonCard, LibraryGrid, DocHeader, LearningObjectives, Prerequisites, KnowledgeCheck, Lab, NextUp} from '@site/src/components/Doc';
 
 # Device Features
 
-<div className="module-info">
-  <div className="module-info-item">
-    <div className="label">Module</div>
-    <div className="value">9 of 13</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Duration</div>
-    <div className="value">4 Days</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Difficulty</div>
-    <div className="value">Intermediate</div>
-  </div>
-</div>
+<DocHeader
+  module="Module 09 — Native Modules"
+  duration="4 days"
+  readingTime="50 min"
+  difficulty="Intermediate"
+  tags={['camera', 'location', 'sensors', 'biometrics', 'ble']}
+/>
+
+<LearningObjectives
+  items={[
+    'Request permissions with contextual prompts — never on cold launch',
+    'Use the camera with vision-camera for frame processors',
+    'Consume location updates with the right accuracy for the use case',
+    'Read sensors (accelerometer, gyroscope) without draining the battery',
+    'Integrate biometrics (FaceID / TouchID / fingerprint) into auth flows',
+  ]}
+/>
+
+<Prerequisites
+  items={[
+    { label: 'Native Integration', href: '/docs/native-modules/native-integration', level: 'required' },
+    { label: 'Module 03 — Platform APIs', href: '/docs/react-native-core/platform-apis', level: 'recommended' },
+  ]}
+/>
 
 ## Reaching into the hardware
 
@@ -293,6 +303,64 @@ For face filters specifically, **MediaPipe** + Vision Camera frame processors is
 - **Tie acquisition to mount, release to unmount** — the #1 source of battery-drain reviews.
 </Callout>
 
+<KnowledgeCheck
+  questions={[
+    {
+      q: 'The single rule for permission prompts:',
+      options: [
+        'Ask at cold launch so you have them early',
+        'Ask only at feature opt-in, with clear contextual rationale first',
+        'Ask twice for accuracy',
+        'Ask only on production',
+      ],
+      answer: 1,
+      explain: 'iOS permanently remembers a deny. Contextual prompts get 3–4× higher opt-in.',
+    },
+    {
+      q: 'For a fitness tracker, what location accuracy do you pick?',
+      options: [
+        'Highest accuracy at all times',
+        'Balanced accuracy when in foreground; significant-change updates in background',
+        'Coarse only',
+        'WiFi-only',
+      ],
+      answer: 1,
+      explain: 'High accuracy drains the battery fast. Tier by context; use significant-change for background.',
+    },
+    {
+      q: 'Biometric auth from RN should fall back to…',
+      options: [
+        'Silent login',
+        'Device PIN/password set by the user — never a weaker alternative',
+        'Email magic link',
+        'SMS OTP',
+      ],
+      answer: 1,
+      explain: 'Falling back to PIN/password respects the user\'s security posture. Email/SMS add attack surface.',
+    },
+  ]}
+/>
+
+<Lab
+  title="Camera feature with permission UX"
+  duration="~60 min"
+  difficulty="Intermediate"
+  goal="Build a screen that takes a photo, with proper permission handling, denied-state messaging, and settings deep-link."
+>
+
+1. Use vision-camera or expo-camera.
+2. Show a contextual rationale before the prompt.
+3. Handle denied state: banner + "Open Settings" button via Linking.
+4. On success, save to media library and show a thumbnail.
+
+</Lab>
+
 ## Next steps
 
-→ Continue to [Platform Features](/docs/native-modules/platform-features) for share sheets, deep linking, and OS-level integrations.
+<NextUp
+  items={[
+    { kind: 'prev', title: 'Native Integration', href: '/docs/native-modules/native-integration', description: 'Bridging mechanics.' },
+    { kind: 'next', title: 'Platform Features', href: '/docs/native-modules/platform-features', description: 'OS-level integrations.' },
+    { kind: 'related', title: 'Capstone — Travel Companion', href: '/capstones/travel-companion', description: 'Uses location + geofencing.' },
+  ]}
+/>

@@ -4,9 +4,34 @@ title: Project Structure
 description: Deep dive into folder organization - feature-based vs type-based, barrel exports, monorepos, and structures that scale
 ---
 
-import {Callout, FeatureGrid, ComparisonCard} from '@site/src/components/Doc';
+import {Callout, FeatureGrid, ComparisonCard, DocHeader, LearningObjectives, Prerequisites, KnowledgeCheck, Lab, NextUp} from '@site/src/components/Doc';
 
 # Project Structure
+
+<DocHeader
+  module="Reference — Architecture Guide"
+  duration="reference"
+  readingTime="30 min"
+  difficulty="Intermediate"
+  tags={['folders', 'feature-sliced', 'barrels', 'scale']}
+/>
+
+<LearningObjectives
+  items={[
+    'Choose between type-based and feature-based folders with intent',
+    'Design barrel exports that don\'t create circular imports or regress tree-shaking',
+    'Scale structure from 1 screen to 100 without painful refactors',
+    'Apply the "can a new hire find checkout?" test as a lint',
+    'Know when to split into a monorepo',
+  ]}
+/>
+
+<Prerequisites
+  items={[
+    { label: 'Architecture Overview', href: '/docs/architecture/overview', level: 'required' },
+    { label: 'Module 02 — React Fundamentals', href: '/docs/react-fundamentals/core-concepts', level: 'recommended' },
+  ]}
+/>
 
 ## Why folder structure is design
 
@@ -308,6 +333,64 @@ Big-bang reorganizations stall and revert. Incremental wins compound.
 - **Refactor incrementally** — never big-bang.
 </Callout>
 
+<KnowledgeCheck
+  questions={[
+    {
+      q: 'Feature-sliced wins over type-based when…',
+      options: [
+        'The app has 5+ features and more than one team — co-locating makes deletion and ownership cheap',
+        'The app is tiny',
+        'There is one developer',
+        'Never',
+      ],
+      answer: 0,
+      explain: 'Co-location within a feature makes onboarding + feature work + deletion dramatically simpler.',
+    },
+    {
+      q: 'Overly aggressive barrel files cause…',
+      options: [
+        'Bundle regressions and tangled circular imports',
+        'TypeScript errors',
+        'Metro failures',
+        'Slower type-checking only',
+      ],
+      answer: 0,
+      explain: 'Every `index.ts` collapsing a feature hurts tree-shaking and invites cycles. Use barrels sparingly, per public surface.',
+    },
+    {
+      q: 'Split into a monorepo when…',
+      options: [
+        'You ship more than one deployable (mobile + web, or multiple apps) and want shared code',
+        'Always',
+        'Never',
+        'Only on React 19',
+      ],
+      answer: 0,
+      explain: 'Monorepos pay off when they save duplication across real consumers. One app does not justify the overhead.',
+    },
+  ]}
+/>
+
+<Lab
+  title="Refactor to feature-sliced in one module"
+  duration="~60 min"
+  difficulty="Intermediate"
+  goal="Pick one feature in your app. Extract it into a `src/features/<name>/` folder with its own screens, hooks, services, types. No regressions."
+>
+
+1. Create `features/<name>/` with internal `screens`, `components`, `hooks`, `services`.
+2. Expose a single barrel `index.ts` for the feature\'s public API.
+3. Move the feature; fix imports.
+4. Delete code that no longer has owners.
+
+</Lab>
+
 ## Next steps
 
-→ Continue to [Component Patterns](/docs/patterns/component-patterns) for the patterns that fill the structure you just built.
+<NextUp
+  items={[
+    { kind: 'prev', title: 'Architecture Overview', href: '/docs/architecture/overview', description: 'The big-picture view this folder structure supports.' },
+    { kind: 'next', title: 'Clean Architecture', href: '/docs/architecture/clean-architecture', description: 'The layered version.' },
+    { kind: 'related', title: 'Component Patterns', href: '/docs/patterns/component-patterns', description: 'Patterns that fit inside features.' },
+  ]}
+/>

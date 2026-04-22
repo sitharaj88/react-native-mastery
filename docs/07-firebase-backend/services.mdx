@@ -4,24 +4,34 @@ title: Backend Services
 description: Deep dive into Cloud Functions, Remote Config, Analytics, A/B Testing, Crashlytics, App Check, and the Firebase services beyond data
 ---
 
-import {Callout, FeatureGrid, ComparisonCard} from '@site/src/components/Doc';
+import {Callout, FeatureGrid, ComparisonCard, DocHeader, LearningObjectives, Prerequisites, KnowledgeCheck, Lab, NextUp} from '@site/src/components/Doc';
 
 # Backend Services
 
-<div className="module-info">
-  <div className="module-info-item">
-    <div className="label">Module</div>
-    <div className="value">7 of 13</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Duration</div>
-    <div className="value">2 Days</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Difficulty</div>
-    <div className="value">Intermediate</div>
-  </div>
-</div>
+<DocHeader
+  module="Module 07 — Firebase & Backend"
+  duration="2 days"
+  readingTime="35 min"
+  difficulty="Intermediate"
+  tags={['cloud-functions', 'remote-config', 'analytics', 'crashlytics', 'app-check']}
+/>
+
+<LearningObjectives
+  items={[
+    'Write Cloud Functions for async backend work without running your own server',
+    'Use Remote Config + A/B Testing to ship features behind flags',
+    'Instrument analytics events with a stable naming schema',
+    'Wire Crashlytics with source maps and custom keys for better triage',
+    'Turn on App Check to stop spoofed traffic from non-app clients',
+  ]}
+/>
+
+<Prerequisites
+  items={[
+    { label: 'Authentication', href: '/docs/firebase-backend/authentication', level: 'required' },
+    { label: 'Database & Storage', href: '/docs/firebase-backend/database-storage', level: 'required' },
+  ]}
+/>
 
 ## The other half of "no-backend"
 
@@ -338,6 +348,64 @@ Six services. Zero servers to maintain.
 - **Compose services** to build flows that would otherwise need a custom backend.
 </Callout>
 
+<KnowledgeCheck
+  questions={[
+    {
+      q: 'Remote Config is the right tool for…',
+      options: [
+        'Kill switches, percentage rollouts, and audience-targeted experiments',
+        'Replacing your database',
+        'Long-lived authoritative data',
+        'Running JS on the server',
+      ],
+      answer: 0,
+      explain: 'Flags + targeting + fast propagation are its sweet spot. It is not a general-purpose DB.',
+    },
+    {
+      q: 'Analytics event naming should…',
+      options: [
+        'Be free-form per feature',
+        'Follow one strict schema (snake_case, verb_noun, documented) — inconsistency ruins funnels',
+        'Mirror code symbols',
+        'Be auto-generated',
+      ],
+      answer: 1,
+      explain: 'One schema, documented, enforced in review. Inconsistent naming is how analytics becomes useless.',
+    },
+    {
+      q: 'App Check prevents…',
+      options: [
+        'Account takeover',
+        'Unauthorized (spoofed) clients calling your Firebase services — even if they grabbed an API key',
+        'XSS',
+        'Rate-limit abuse alone',
+      ],
+      answer: 1,
+      explain: 'App Check attests the client is your real app via Play Integrity / App Attest / reCAPTCHA.',
+    },
+  ]}
+/>
+
+<Lab
+  title="Remote-configured feature flag + analytics"
+  duration="~45 min"
+  difficulty="Intermediate"
+  goal="Gate a new screen behind a Remote Config flag, roll out to 50% of users, and log an analytics event on every view."
+>
+
+1. Define `show_new_feed` in Remote Config, default `false`.
+2. Gate the route/screen on the flag.
+3. Log `screen_view` with `feed_variant: 'new'` vs `legacy`.
+4. Compare session length in the Firebase console after 24h.
+
+</Lab>
+
 ## Next steps
 
-→ Continue to [Internationalization](/docs/native-modules/internationalization) — translating the app you just built.
+<NextUp
+  items={[
+    { kind: 'prev', title: 'Database & Storage', href: '/docs/firebase-backend/database-storage', description: 'Data you are experimenting on.' },
+    { kind: 'next', title: 'Module 08 — Animations', href: '/docs/animations-gestures/animations', description: 'Shipping UX polish next.' },
+    { kind: 'related', title: 'Module 12 — Operations', href: '/docs/publishing-deployment/operations', description: 'Sentry, alerts, rollbacks alongside Crashlytics.' },
+  ]}
+/>

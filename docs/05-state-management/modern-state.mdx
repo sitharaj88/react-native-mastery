@@ -4,24 +4,34 @@ title: Modern State Patterns
 description: Deep dive into advanced state patterns - normalized state, state machines, atoms, feature-sliced design, and middleware
 ---
 
-import {Callout, ComparisonCard, FeatureGrid, LibraryGrid} from '@site/src/components/Doc';
+import {Callout, ComparisonCard, FeatureGrid, LibraryGrid, DocHeader, LearningObjectives, Prerequisites, KnowledgeCheck, Lab, NextUp} from '@site/src/components/Doc';
 
 # Modern State Patterns
 
-<div className="module-info">
-  <div className="module-info-item">
-    <div className="label">Module</div>
-    <div className="value">5 of 13</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Duration</div>
-    <div className="value">4 Days</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Difficulty</div>
-    <div className="value">Advanced</div>
-  </div>
-</div>
+<DocHeader
+  module="Module 05 — State Management"
+  duration="4 days"
+  readingTime="45 min"
+  difficulty="Advanced"
+  tags={['normalization', 'state-machines', 'atoms', 'middleware']}
+/>
+
+<LearningObjectives
+  items={[
+    'Normalize entity collections to avoid denormalized update bugs',
+    'Model flows as state machines with xstate when the logic warrants it',
+    'Use Jotai/Recoil atoms when many components need fine-grained shared state',
+    'Structure feature-sliced stores so modules stay independent',
+    'Write custom middleware for logging, analytics, or optimistic updates',
+  ]}
+/>
+
+<Prerequisites
+  items={[
+    { label: 'Local & Global State', href: '/docs/state-management/local-global-state', level: 'required' },
+    { label: 'Module 02 — Advanced React', href: '/docs/react-fundamentals/advanced-react', level: 'recommended' },
+  ]}
+/>
 
 ## Beyond "pick a library"
 
@@ -308,6 +318,65 @@ Not all state survives restart. Be explicit.
 - **Persist deliberately** — not every piece of state should survive restart.
 </Callout>
 
+<KnowledgeCheck
+  questions={[
+    {
+      q: 'Normalize entity collections when…',
+      options: [
+        'Always',
+        'Entities appear in multiple places and you need a single source of truth (users, products, orders) — prevents updating 3 places when a field changes',
+        'Only when using Redux',
+        'Only when using SQLite',
+      ],
+      answer: 1,
+      explain: 'Normalization\'s value shows up once you have the same entity rendered in lists and in details simultaneously.',
+    },
+    {
+      q: 'Reach for xstate when…',
+      options: [
+        'The flow has clear states, transitions, and guards (checkout, auth, media player)',
+        'You want faster rendering',
+        'You want fewer deps',
+        'You need a database',
+      ],
+      answer: 0,
+      explain: 'State machines shine for explicit finite flows. They are overkill for simple CRUD.',
+    },
+    {
+      q: 'Advantage of Jotai atoms over Zustand selectors:',
+      options: [
+        'Atoms compose better when the granularity is very fine — each atom is its own subscription unit',
+        'Atoms are always faster',
+        'Jotai does not have a store',
+        'Atoms bypass re-renders',
+      ],
+      answer: 0,
+      explain: 'If you have dozens of independently-subscribed values, atoms avoid the larger-subscription overhead of a single store.',
+    },
+  ]}
+/>
+
+<Lab
+  title="Model a checkout as a state machine"
+  duration="~75 min"
+  difficulty="Advanced"
+  goal="Turn a gnarly if/else checkout flow into an xstate machine with explicit states, guards, and invoked services."
+>
+
+1. Define states: cart → address → payment → confirming → placed (+ error).
+2. Transitions come from UI events.
+3. Guards ensure required fields exist before advancing.
+4. `invoke` a service for the payment step.
+5. Verify impossible transitions are rejected by the machine.
+
+</Lab>
+
 ## Next steps
 
-→ Continue to [Persistence](/docs/state-management/persistence) for deep storage strategies, or revisit [Local & Global State](/docs/state-management/local-global-state) for the fundamentals.
+<NextUp
+  items={[
+    { kind: 'prev', title: 'Local & Global State', href: '/docs/state-management/local-global-state', description: 'The foundation.' },
+    { kind: 'next', title: 'Persistence', href: '/docs/state-management/persistence', description: 'Storage, rehydration, encryption.' },
+    { kind: 'related', title: 'State Patterns', href: '/docs/patterns/state-patterns', description: 'Reducer, event, command patterns.' },
+  ]}
+/>

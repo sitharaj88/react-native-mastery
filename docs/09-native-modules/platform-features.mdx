@@ -4,24 +4,34 @@ title: Platform Features
 description: Deep dive into platform-specific integrations - widgets, share sheets, App Clips, App Intents, Quick Actions, and OS-level surfaces
 ---
 
-import {Callout, FeatureGrid, ComparisonCard} from '@site/src/components/Doc';
+import {Callout, FeatureGrid, ComparisonCard, DocHeader, LearningObjectives, Prerequisites, KnowledgeCheck, Lab, NextUp} from '@site/src/components/Doc';
 
 # Platform Features
 
-<div className="module-info">
-  <div className="module-info-item">
-    <div className="label">Module</div>
-    <div className="value">9 of 13</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Duration</div>
-    <div className="value">4 Days</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Difficulty</div>
-    <div className="value">Advanced</div>
-  </div>
-</div>
+<DocHeader
+  module="Module 09 — Native Modules"
+  duration="4 days"
+  readingTime="50 min"
+  difficulty="Advanced"
+  tags={['widgets', 'share-sheet', 'app-intents', 'quick-actions']}
+/>
+
+<LearningObjectives
+  items={[
+    'Build iOS home screen + lock screen widgets that share data with your RN app',
+    'Implement Android App Shortcuts and share-to-receive',
+    'Surface your app via App Intents (Siri) and Android Assist',
+    'Add Quick Actions / 3D Touch menu on iOS home screen',
+    'Share data between your app and widgets via App Groups / content providers',
+  ]}
+/>
+
+<Prerequisites
+  items={[
+    { label: 'Native Integration', href: '/docs/native-modules/native-integration', level: 'required' },
+    { label: 'Module 03 — Platform APIs', href: '/docs/react-native-core/platform-apis', level: 'required' },
+  ]}
+/>
 
 ## When the OS becomes part of your UI
 
@@ -277,6 +287,64 @@ These are configured per-notification at send time — no extra native code need
 - **Plan for native code** for these surfaces — wrap with Expo Modules to keep the integration clean.
 </Callout>
 
+<KnowledgeCheck
+  questions={[
+    {
+      q: 'Sharing data between iOS widgets and your RN app requires…',
+      options: [
+        'A shared UserDefaults backed by an App Group',
+        'iCloud',
+        'Direct IPC',
+        'A server round-trip',
+      ],
+      answer: 0,
+      explain: 'App Groups give the extension and app a shared container; write via a shared UserDefaults or file.',
+    },
+    {
+      q: 'App Intents + App Shortcuts let you…',
+      options: [
+        'Expose discrete actions to Siri, Spotlight, and Shortcuts, with parameter inference',
+        'Replace deep links entirely',
+        'Avoid permissions',
+        'Ship Android-only features',
+      ],
+      answer: 0,
+      explain: 'App Intents are the post-Shortcuts API. They turn your features into OS-level actions.',
+    },
+    {
+      q: 'Quick Actions / 3D Touch menu is configured via…',
+      options: [
+        'Info.plist UIApplicationShortcutItems + the app responds to a quick-action launch',
+        'JS only',
+        'app.json entirely',
+        'AppIntents only',
+      ],
+      answer: 0,
+      explain: 'iOS reads static quick actions from Info.plist and delivers a launch event your app handles.',
+    },
+  ]}
+/>
+
+<Lab
+  title="Lock-screen widget for a habit tracker"
+  duration="~90 min"
+  difficulty="Advanced"
+  goal="Ship a small iOS lock-screen widget showing today\'s streak, backed by shared storage your RN app updates."
+>
+
+1. Add a WidgetKit extension with App Group entitlement.
+2. RN app writes the current streak to shared UserDefaults via a TurboModule.
+3. Widget timeline reads the shared value and renders.
+4. Verify: complete a habit in the app, widget reflects within 15 min.
+
+</Lab>
+
 ## Next steps
 
-→ Continue to [Push Notifications](/docs/native-modules/push-notifications) for the messaging side, or revisit [Native Integration](/docs/native-modules/native-integration) for the bridging mechanics.
+<NextUp
+  items={[
+    { kind: 'prev', title: 'Device Features', href: '/docs/native-modules/device-features', description: 'Hardware-facing integrations.' },
+    { kind: 'next', title: 'Push Notifications', href: '/docs/native-modules/push-notifications', description: 'Notification system.' },
+    { kind: 'related', title: 'New Architecture', href: '/docs/advanced-topics/new-architecture', description: 'When your native code needs JSI.' },
+  ]}
+/>

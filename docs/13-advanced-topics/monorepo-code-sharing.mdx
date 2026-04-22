@@ -4,24 +4,34 @@ title: Monorepo & Code Sharing
 description: Deep dive into monorepos for React Native - workspaces, shared packages, sharing code with web/Node, and the tradeoffs at scale
 ---
 
-import {Callout, FeatureGrid, ComparisonCard, LibraryGrid} from '@site/src/components/Doc';
+import {Callout, FeatureGrid, ComparisonCard, LibraryGrid, DocHeader, LearningObjectives, Prerequisites, KnowledgeCheck, Lab, NextUp} from '@site/src/components/Doc';
 
 # Monorepo & Code Sharing
 
-<div className="module-info">
-  <div className="module-info-item">
-    <div className="label">Module</div>
-    <div className="value">13 of 13</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Duration</div>
-    <div className="value">3 Days</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Difficulty</div>
-    <div className="value">Advanced</div>
-  </div>
-</div>
+<DocHeader
+  module="Module 13 — Advanced & Emerging"
+  duration="3 days"
+  readingTime="45 min"
+  difficulty="Advanced"
+  tags={['monorepo', 'turborepo', 'nx', 'yarn-workspaces', 'pnpm']}
+/>
+
+<LearningObjectives
+  items={[
+    'Set up a monorepo with pnpm or Yarn workspaces that Metro understands',
+    'Share TypeScript types, API clients, and utilities across mobile + web',
+    'Use Turborepo / Nx for cached builds across packages',
+    'Isolate native module boundaries between packages',
+    'Avoid the classic pitfalls: transitive deps, hoisting, Metro resolver',
+  ]}
+/>
+
+<Prerequisites
+  items={[
+    { label: 'Module 03 — Setup & Environment', href: '/docs/react-native-core/setup-environment', level: 'required' },
+    { label: 'Module 12 — CI/CD', href: '/docs/publishing-deployment/cicd-pipelines', level: 'recommended' },
+  ]}
+/>
 
 ## Why monorepos for mobile teams
 
@@ -322,6 +332,65 @@ Generated files live in `packages/api-client/src/generated`. Backend changes rip
 - **Codegen the API client** so contracts stay synced with the backend.
 </Callout>
 
+<KnowledgeCheck
+  questions={[
+    {
+      q: 'The most common Metro pitfall in monorepos is…',
+      options: [
+        'Slow bundling',
+        'Resolver not knowing about sibling workspace packages — fix with watchFolders + nodeModulesPaths',
+        'Native modules',
+        'Babel',
+      ],
+      answer: 1,
+      explain: 'Metro treats the app root as the world. You must point it at the monorepo root + sibling packages.',
+    },
+    {
+      q: 'Turborepo / Nx earn their weight when…',
+      options: [
+        'You have more than ~3 packages and want cached, parallel builds + task graphs',
+        'Always',
+        'Never in RN',
+        'Only on CI',
+      ],
+      answer: 0,
+      explain: 'For 1–2 packages, plain workspaces suffice. As you grow, the cached task graph pays off.',
+    },
+    {
+      q: 'Sharing code across mobile + web works best when…',
+      options: [
+        'Pure TS/JS logic lives in shared packages; UI stays per-platform or uses React Native Web with care',
+        'You copy-paste',
+        'You fork the codebase',
+        'You share everything',
+      ],
+      answer: 0,
+      explain: 'Share business logic, validation schemas, API types. UI code crosses platforms only with RN Web and clear discipline.',
+    },
+  ]}
+/>
+
+<Lab
+  title="Stand up a real monorepo"
+  duration="~90 min"
+  difficulty="Advanced"
+  goal="Create a pnpm workspace with `apps/mobile`, `apps/web`, `packages/ui`, `packages/shared`, with Metro + Turborepo working end-to-end."
+>
+
+1. `pnpm init`, set up `pnpm-workspace.yaml`.
+2. Add Expo app in `apps/mobile` and Next.js in `apps/web`.
+3. Shared `packages/shared` with TS types + Zod schemas, consumed by both.
+4. Configure Metro `watchFolders` + nodeModulesPaths.
+5. Run `turbo run dev` and verify both apps boot.
+
+</Lab>
+
 ## Next steps
 
-→ Continue to [React Native Web](/docs/advanced-topics/react-native-web) to share components across mobile and web, or [Emerging Trends](/docs/advanced-topics/emerging-trends) for what's next.
+<NextUp
+  items={[
+    { kind: 'prev', title: 'New Architecture', href: '/docs/advanced-topics/new-architecture', description: 'Native module packaging considerations.' },
+    { kind: 'next', title: 'React Native Web', href: '/docs/advanced-topics/react-native-web', description: 'Where the web app lives.' },
+    { kind: 'related', title: 'CI/CD Pipelines', href: '/docs/publishing-deployment/cicd-pipelines', description: 'Multi-app CI.' },
+  ]}
+/>

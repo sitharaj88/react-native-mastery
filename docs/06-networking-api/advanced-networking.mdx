@@ -4,24 +4,34 @@ title: Advanced Networking
 description: Deep dive into WebSockets, SSE, background sync, file uploads, and the resilience patterns that keep mobile apps alive
 ---
 
-import {Callout, ComparisonCard, FeatureGrid} from '@site/src/components/Doc';
+import {Callout, ComparisonCard, FeatureGrid, DocHeader, LearningObjectives, Prerequisites, KnowledgeCheck, Lab, NextUp} from '@site/src/components/Doc';
 
 # Advanced Networking
 
-<div className="module-info">
-  <div className="module-info-item">
-    <div className="label">Module</div>
-    <div className="value">6 of 13</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Duration</div>
-    <div className="value">4 Days</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Difficulty</div>
-    <div className="value">Advanced</div>
-  </div>
-</div>
+<DocHeader
+  module="Module 06 — Networking & API"
+  duration="4 days"
+  readingTime="50 min"
+  difficulty="Advanced"
+  tags={['websockets', 'sse', 'uploads', 'background-sync']}
+/>
+
+<LearningObjectives
+  items={[
+    'Pick between WebSockets and SSE with a clear decision matrix',
+    'Handle reconnect, backoff, and resume for long-lived connections',
+    'Upload large files with resume + chunking + progress',
+    'Schedule background sync with expo-task-manager and OS constraints',
+    'Add request deduplication, retries, and circuit breakers',
+  ]}
+/>
+
+<Prerequisites
+  items={[
+    { label: 'REST & GraphQL', href: '/docs/networking-api/rest-graphql', level: 'required' },
+    { label: 'Offline-First', href: '/docs/networking-api/offline-first', level: 'recommended' },
+  ]}
+/>
 
 ## Beyond request/response
 
@@ -296,6 +306,65 @@ axios.create({headers: {'Accept-Encoding': 'gzip, deflate, br'}});
 - **Verify gzip/brotli** is negotiated — 5–10× payload reduction for free.
 </Callout>
 
+<KnowledgeCheck
+  questions={[
+    {
+      q: 'Pick SSE over WebSockets when…',
+      options: [
+        'You need server-to-client only, HTTP works, and simpler infra wins',
+        'You need bidirectional messaging',
+        'Binary frames matter',
+        'Connections are short-lived',
+      ],
+      answer: 0,
+      explain: 'SSE is one-way, HTTP-based, auto-reconnects, and is trivial to proxy. WebSockets are stronger for chat-like bidirectional needs.',
+    },
+    {
+      q: 'Exponential backoff with jitter protects against…',
+      options: [
+        'Client bugs',
+        'Thundering herds when thousands of clients reconnect at once after an outage',
+        'Server crashes',
+        'Memory leaks',
+      ],
+      answer: 1,
+      explain: 'Pure exponential backoff synchronizes clients; jitter spreads reconnects so the server is not crushed on recovery.',
+    },
+    {
+      q: 'Background sync on iOS constraints you by…',
+      options: [
+        'Running only when charging',
+        'The OS deciding when to run your task — with no guarantees on frequency',
+        'WiFi only',
+        'Apple review',
+      ],
+      answer: 1,
+      explain: 'iOS schedules background tasks opaquely; plan for eventual consistency, not clock-driven sync.',
+    },
+  ]}
+/>
+
+<Lab
+  title="Resumable chunked upload"
+  duration="~90 min"
+  difficulty="Advanced"
+  goal="Upload a 200MB file from the device to S3-compatible storage with pause/resume, chunking, retry, and a progress bar."
+>
+
+1. Use `expo-file-system` resumable download/upload primitives.
+2. Chunk the file into 5MB segments; upload in parallel up to 3.
+3. On failure, retry with exponential backoff + jitter.
+4. Pause writes progress state; resume continues from last successful chunk.
+5. Verify: yank the network mid-upload, reconnect, complete.
+
+</Lab>
+
 ## Next steps
 
-→ Revisit [REST & GraphQL](/docs/networking-api/rest-graphql) for the foundations or [Offline-First](/docs/networking-api/offline-first) for persistence patterns that pair with these techniques.
+<NextUp
+  items={[
+    { kind: 'prev', title: 'REST & GraphQL', href: '/docs/networking-api/rest-graphql', description: 'Foundations for the sync layer.' },
+    { kind: 'next', title: 'Offline-First', href: '/docs/networking-api/offline-first', description: 'Where resilience patterns live.' },
+    { kind: 'related', title: 'Module 09 — Push', href: '/docs/native-modules/push-notifications', description: 'The other long-lived channel.' },
+  ]}
+/>

@@ -1621,3 +1621,159 @@ nav.menu::-webkit-scrollbar-thumb:hover {
   .not-found-actions { flex-direction: column; align-items: stretch; }
   .not-found-actions > a { justify-content: center; }
 }
+
+/* ═══════════════════════════════════════
+   LEARNING CONTENT POLISH
+   ═══════════════════════════════════════ */
+
+/* Give long docs a calmer reading rhythm */
+.markdown > h2 + p,
+.markdown > h3 + p {
+  margin-top: 0.75rem;
+}
+
+/* Mermaid diagrams */
+.docusaurus-mermaid-container {
+  display: flex;
+  justify-content: center;
+  padding: 1.5rem;
+  background: var(--surface-secondary, #F8FAFC);
+  border: 1px solid var(--border-default, #E2E8F0);
+  border-radius: 14px;
+  margin: 2rem 0;
+  overflow: auto;
+}
+
+[data-theme='dark'] .docusaurus-mermaid-container {
+  background: rgba(17, 24, 39, 0.5);
+  border-color: rgba(148, 163, 184, 0.14);
+}
+
+/* Tighten inline code inside learning boxes */
+.markdown p code,
+.markdown li code {
+  font-size: 0.88em;
+  background: var(--surface-tertiary, #F1F5F9);
+  padding: 0.12em 0.35em;
+  border-radius: 4px;
+  font-weight: 500;
+}
+
+[data-theme='dark'] .markdown p code,
+[data-theme='dark'] .markdown li code {
+  background: rgba(148, 163, 184, 0.12);
+}
+
+/* Admonition refinements */
+.admonition {
+  margin: 1.5rem 0;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.03);
+}
+
+/* Blockquote */
+.markdown blockquote {
+  border-left: 3px solid var(--ifm-color-primary);
+  padding: 0.25rem 1.25rem;
+  margin: 1.5rem 0;
+  background: var(--brand-gradient-subtle, rgba(79, 70, 229, 0.04));
+  border-radius: 0 8px 8px 0;
+  font-style: italic;
+  color: var(--text-secondary);
+}
+
+/* TOC link hover */
+.table-of-contents__link {
+  transition: color 0.15s ease, padding 0.15s ease;
+}
+
+.table-of-contents__link:hover {
+  padding-left: 2px;
+}
+
+/* Breadcrumbs */
+.theme-doc-breadcrumbs {
+  margin-bottom: 1.25rem;
+}
+
+/* Edit-this-page link, last updated */
+.theme-edit-this-page,
+.theme-last-updated {
+  font-size: 0.85rem;
+}
+
+/* Pagination nav at doc bottom */
+.pagination-nav {
+  border-top: 1px solid var(--border-default);
+  padding-top: 2rem;
+  margin-top: 3rem;
+}
+
+.pagination-nav__link {
+  background: var(--surface-secondary);
+  border: 1px solid var(--border-default);
+  transition: all 0.2s ease;
+}
+
+[data-theme='dark'] .pagination-nav__link {
+  background: rgba(17, 24, 39, 0.5);
+  border-color: rgba(148, 163, 184, 0.14);
+}
+
+.pagination-nav__link:hover {
+  border-color: var(--ifm-color-primary);
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-md);
+}
+
+.pagination-nav__sublabel {
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-size: 0.7rem;
+  color: var(--ifm-color-primary);
+}
+
+/* Tables */
+.markdown table {
+  border-collapse: collapse;
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow: var(--shadow-sm);
+  border: 1px solid var(--border-default);
+}
+
+.markdown table thead {
+  background: var(--brand-gradient-subtle);
+}
+
+.markdown table th {
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  padding: 0.75rem 1rem;
+}
+
+.markdown table td {
+  padding: 0.75rem 1rem;
+  border-top: 1px solid var(--border-subtle);
+}
+
+/* Search bar subtle glow */
+.navbar__search-input:focus {
+  box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.15);
+  border-color: var(--ifm-color-primary);
+}
+
+/* Code block tweaks */
+.theme-code-block {
+  margin: 1.25rem 0;
+  border-radius: 10px;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.05);
+}
+
+[data-theme='dark'] .theme-code-block {
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+}
+
+/* Hide module-info div (superseded by DocHeader) gracefully if any remain */
+.module-info:empty { display: none; }
+

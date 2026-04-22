@@ -4,24 +4,34 @@ title: Core Components
 description: Deep dive into every React Native core primitive - View, Text, Image, ScrollView, FlatList, TextInput, Pressable, and more
 ---
 
-import {Diagram, ComponentLifecycleDiagram, Callout, ComparisonCard, FeatureGrid} from '@site/src/components/Doc';
+import {Diagram, ComponentLifecycleDiagram, Callout, ComparisonCard, FeatureGrid, DocHeader, LearningObjectives, Prerequisites, KnowledgeCheck, Lab, NextUp} from '@site/src/components/Doc';
 
 # Core Components
 
-<div className="module-info">
-  <div className="module-info-item">
-    <div className="label">Module</div>
-    <div className="value">3 of 13</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Duration</div>
-    <div className="value">1 Week</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Difficulty</div>
-    <div className="value">Beginner → Intermediate</div>
-  </div>
-</div>
+<DocHeader
+  module="Module 03 — React Native Core"
+  duration="1 week"
+  readingTime="60 min"
+  difficulty="Beginner"
+  tags={['view', 'text', 'image', 'flatlist', 'pressable']}
+/>
+
+<LearningObjectives
+  items={[
+    'Use View and Text idiomatically — no divs, no spans',
+    'Pick the right list: ScrollView vs FlatList vs SectionList vs FlashList',
+    'Optimize Image: resizeMode, priority, caching, placeholder',
+    'Reach for Pressable (not TouchableOpacity) for new interactive elements',
+    'Wrap screens in SafeAreaView or useSafeAreaInsets correctly',
+  ]}
+/>
+
+<Prerequisites
+  items={[
+    { label: 'React Native Architecture', href: '/docs/react-native-core/architecture', level: 'required' },
+    { label: 'Module 02 — React Core Concepts', href: '/docs/react-fundamentals/core-concepts', level: 'required' },
+  ]}
+/>
 
 ## What a "core component" actually is
 
@@ -321,6 +331,65 @@ Every interactive component needs:
 - Accessibility props (`accessibilityRole`, `accessibilityLabel`) are required on every interactive element.
 </Callout>
 
+<KnowledgeCheck
+  questions={[
+    {
+      q: 'When do you use ScrollView vs FlatList?',
+      options: [
+        'ScrollView for short content (< 20 items, bounded height); FlatList for anything longer or variable',
+        'FlatList for any vertical list',
+        'ScrollView for images, FlatList for text',
+        'They are interchangeable',
+      ],
+      answer: 0,
+      explain: 'ScrollView renders everything up-front — fine for small content, terrible for long. FlatList virtualizes.',
+    },
+    {
+      q: 'Why prefer Pressable over TouchableOpacity?',
+      options: [
+        'Pressable is faster',
+        'Pressable gives you a composable pressed/hovered/focused state and scales to web — TouchableOpacity is limited',
+        'TouchableOpacity is deprecated',
+        'They are equivalent',
+      ],
+      answer: 1,
+      explain: 'Pressable is the modern, platform-spanning primitive. TouchableOpacity still works but lacks feature parity.',
+    },
+    {
+      q: 'An Image component flickering on re-render usually means…',
+      options: [
+        'The network is slow',
+        'The source prop is an inline object that changes identity every render',
+        'Image is deprecated',
+        'The component is unmounted',
+      ],
+      answer: 1,
+      explain: '`<Image source={{uri: url}} />` creates a new object each render. Hoist or memoize the source prop.',
+    },
+  ]}
+/>
+
+<Lab
+  title="Rebuild a Twitter-style feed card"
+  duration="~60 min"
+  difficulty="Beginner"
+  goal="Compose View, Image, Text, and Pressable into a reusable Card component that handles tap feedback and long-press actions."
+>
+
+1. Build a `<FeedCard avatar, name, time, body, image?, onPress, onLongPress />` component.
+2. Use Pressable with a ripple on Android and opacity on iOS.
+3. The image should be optional and use `resizeMode="cover"` with a fixed aspect ratio.
+4. Wrap the body text with `numberOfLines={3}` and add "Read more" when truncated.
+5. Accessibility: labels, roles, press states — test with VoiceOver.
+
+</Lab>
+
 ## Next steps
 
-→ Continue to [Architecture](/docs/react-native-core/architecture) for the thread model and new architecture, or explore the [Popular Libraries](/docs/ecosystem/popular-libraries) catalog for UI toolkits.
+<NextUp
+  items={[
+    { kind: 'prev', title: 'Architecture', href: '/docs/react-native-core/architecture', description: 'The renderer these primitives run on.' },
+    { kind: 'next', title: 'Lists & Input', href: '/docs/react-native-core/lists-and-input', description: 'Virtualization, keyboard, scroll performance.' },
+    { kind: 'related', title: 'Popular Libraries', href: '/docs/ecosystem/popular-libraries', description: 'Drop-in UI toolkits built on these primitives.' },
+  ]}
+/>

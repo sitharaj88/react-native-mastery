@@ -4,24 +4,34 @@ title: Styling & Responsive Design
 description: Deep dive into StyleSheet, flexbox, themes, design tokens, dark mode, responsive layouts, and modern styling libraries
 ---
 
-import {Callout, FeatureGrid, ComparisonCard, LibraryGrid} from '@site/src/components/Doc';
+import {Callout, FeatureGrid, ComparisonCard, LibraryGrid, DocHeader, LearningObjectives, Prerequisites, KnowledgeCheck, Lab, NextUp} from '@site/src/components/Doc';
 
 # Styling & Responsive Design
 
-<div className="module-info">
-  <div className="module-info-item">
-    <div className="label">Module</div>
-    <div className="value">3 of 13</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Duration</div>
-    <div className="value">3 Days</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Difficulty</div>
-    <div className="value">Intermediate</div>
-  </div>
-</div>
+<DocHeader
+  module="Module 03 — React Native Core"
+  duration="3 days"
+  readingTime="40 min"
+  difficulty="Intermediate"
+  tags={['stylesheet', 'flexbox', 'theme', 'dark-mode']}
+/>
+
+<LearningObjectives
+  items={[
+    'Use flexbox fluently — row/column, justify/align, flex grow/shrink/basis',
+    'Build a design-token system that survives dark mode, RTL, and Dynamic Type',
+    'Respond to screen size without Dimensions.get() everywhere',
+    'Pick between StyleSheet, Unistyles, NativeWind, and StyleX for your team',
+    'Implement dark mode correctly — system, app-override, and rapid toggle',
+  ]}
+/>
+
+<Prerequisites
+  items={[
+    { label: 'Core Components', href: '/docs/react-native-core/core-components', level: 'required' },
+    { label: 'Familiarity with CSS flexbox concepts', level: 'recommended' },
+  ]}
+/>
 
 ## Why styling looks "almost like CSS but not quite"
 
@@ -341,6 +351,59 @@ Animates layout changes on the next render. Quick and adequate for accordions, t
 - **LayoutAnimation** for trivial transitions; Reanimated for everything else.
 </Callout>
 
+<KnowledgeCheck
+  questions={[
+    {
+      q: 'The default flexDirection in RN is…',
+      options: ['row', 'column', 'row-reverse', 'inherited from parent'],
+      answer: 1,
+      explain: 'RN defaults to column. In CSS-on-web it\'s row — the single most common gotcha for web devs.',
+    },
+    {
+      q: 'Why prefer design tokens over raw hex codes?',
+      options: [
+        'They are required by Expo',
+        'Tokens decouple "color.brand" from "#4F46E5" — letting you theme, reskin, or ship dark mode without touching component code',
+        'Tokens compile faster',
+        'They are typed automatically',
+      ],
+      answer: 1,
+      explain: 'Tokens are the single point of change. Raw hex sprayed through components is how inconsistencies multiply.',
+    },
+    {
+      q: 'Most correct dark-mode strategy:',
+      options: [
+        'Hardcode dark colors in a second StyleSheet',
+        'A theme provider + useColorScheme, with the ability to override system preference in settings',
+        'Add a `dark` prop to every component',
+        'Skip dark mode',
+      ],
+      answer: 1,
+      explain: 'Themed values + a provider + app override is the industry standard. Users expect a manual toggle.',
+    },
+  ]}
+/>
+
+<Lab
+  title="Build a theme-aware button component"
+  duration="~45 min"
+  difficulty="Intermediate"
+  goal="Ship a Button that adapts across variants (primary/secondary/ghost), sizes, disabled states, dark mode, and RTL — all via design tokens."
+>
+
+1. Define tokens: `color.bg.primary`, `color.text.onPrimary`, `radius.md`, `space.3`, etc.
+2. Build a ThemeProvider that exposes light/dark values + manual override.
+3. The Button consumes tokens via `useTheme()`; no hardcoded colors.
+4. Snapshot-test variants in both themes and RTL.
+
+</Lab>
+
 ## Next steps
 
-→ Continue to [Forms & Validation](/docs/react-native-core/forms-validation) for input handling and validation patterns.
+<NextUp
+  items={[
+    { kind: 'prev', title: 'Lists & Input', href: '/docs/react-native-core/lists-and-input', description: 'The list you\'re styling.' },
+    { kind: 'next', title: 'Forms & Validation', href: '/docs/react-native-core/forms-validation', description: 'Controlled inputs, validation, errors.' },
+    { kind: 'related', title: 'Design Patterns', href: '/docs/patterns/design-patterns', description: 'Compound components and theming patterns.' },
+  ]}
+/>

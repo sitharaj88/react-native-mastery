@@ -4,24 +4,34 @@ title: React Core Concepts
 description: Deep dive into components, JSX, props, state, hooks, and the mental model behind every React Native app
 ---
 
-import {Callout, FeatureGrid, ComparisonCard} from '@site/src/components/Doc';
+import {Callout, FeatureGrid, ComparisonCard, DocHeader, LearningObjectives, Prerequisites, KnowledgeCheck, Lab, NextUp} from '@site/src/components/Doc';
 
 # React Core Concepts
 
-<div className="module-info">
-  <div className="module-info-item">
-    <div className="label">Module</div>
-    <div className="value">2 of 13</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Duration</div>
-    <div className="value">1 Week</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Difficulty</div>
-    <div className="value">Beginner → Intermediate</div>
-  </div>
-</div>
+<DocHeader
+  module="Module 02 — React Fundamentals"
+  duration="1 week"
+  readingTime="55 min"
+  difficulty="Beginner"
+  tags={['react', 'components', 'hooks', 'state']}
+/>
+
+<LearningObjectives
+  items={[
+    'Think in components — small, composable, single-purpose units',
+    'Use state and props intentionally, never confusing one for the other',
+    'Reach for the right hook: useState, useEffect, useMemo, useCallback, useRef',
+    'Recognize when effects are wrong and replace them with derived state or event handlers',
+    'Structure components so re-renders stay cheap by default',
+  ]}
+/>
+
+<Prerequisites
+  items={[
+    { label: 'Module 01 — JavaScript & TypeScript', href: '/docs/javascript-typescript/es6-essentials', level: 'required' },
+    { label: 'Comfort reading JSX', level: 'recommended' },
+  ]}
+/>
 
 ## The mental model that changes everything
 
@@ -298,6 +308,67 @@ function Card({title, children}: {title: string; children: ReactNode}) {
 - **Composition beats inheritance.** Use `children` and render props to share structure.
 </Callout>
 
+<KnowledgeCheck
+  questions={[
+    {
+      q: 'You want to derive a formatted string from `firstName` and `lastName`. The right approach is:',
+      options: [
+        'useEffect → setState(fullName)',
+        'Compute `const fullName = firstName + " " + lastName` in render',
+        'Store fullName in state on mount',
+        'Put it in a ref',
+      ],
+      answer: 1,
+      explain: 'Derived values belong in render. Using an effect creates an extra render and a possible out-of-sync window.',
+    },
+    {
+      q: 'When is useCallback worth adding?',
+      options: [
+        'Always — it makes things faster',
+        'When the function is a dependency of another hook, or is passed to a memoized child',
+        'Only inside useEffect',
+        'Only in production builds',
+      ],
+      answer: 1,
+      explain: 'useCallback adds cost (bookkeeping, deps). Add it when stability matters — not as a default.',
+    },
+    {
+      q: 'You mutate state via `state.items.push(x)`. The screen does not update. Why?',
+      options: [
+        'React needs setState for async updates only',
+        'React compares references; mutation keeps the same reference, so React skips the re-render',
+        'Arrays are not supported',
+        'It would update in the next render',
+      ],
+      answer: 1,
+      explain: 'React\'s reconciliation relies on new references for updated values. Always produce new arrays/objects.',
+    },
+  ]}
+/>
+
+<Lab
+  title="Build a typed counter with step control"
+  duration="~30 min"
+  difficulty="Beginner"
+  goal="Compose three small components (Counter, StepControl, Display) with typed props, zero effects, and a derived `doubled` value."
+>
+
+Requirements:
+- `Counter` owns state; exposes `count`, `increment`, `decrement`, `reset`.
+- `StepControl` is a controlled component for step size (1, 5, 10).
+- `Display` receives `count` and `doubled`; no effects, no state.
+- Everything typed; no `any`.
+
+Add a `useCallback` around handlers passed to `StepControl` only if `StepControl` is wrapped in `React.memo` — otherwise skip it.
+
+</Lab>
+
 ## Next steps
 
-→ Continue to [Advanced React](/docs/react-fundamentals/advanced-react) for patterns, performance, and concurrent features.
+<NextUp
+  items={[
+    { kind: 'prev', title: 'Module 01 — TypeScript with React', href: '/docs/javascript-typescript/typescript-react', description: 'The type layer that these components use.' },
+    { kind: 'next', title: 'Advanced React', href: '/docs/react-fundamentals/advanced-react', description: 'Concurrent rendering, Suspense, transitions.' },
+    { kind: 'related', title: 'Component Patterns', href: '/docs/patterns/component-patterns', description: 'Reusable composition patterns.' },
+  ]}
+/>

@@ -4,24 +4,34 @@ title: Animations
 description: Deep dive into 60fps animations - Reanimated 3, worklets, gestures, and the thread model that makes RN buttery smooth
 ---
 
-import {Diagram, AnimationThreadDiagram, ThreadsDiagram, Callout, ComparisonCard, FeatureGrid} from '@site/src/components/Doc';
+import {Diagram, AnimationThreadDiagram, ThreadsDiagram, Callout, ComparisonCard, FeatureGrid, DocHeader, LearningObjectives, Prerequisites, KnowledgeCheck, Lab, NextUp} from '@site/src/components/Doc';
 
 # Animations in React Native
 
-<div className="module-info">
-  <div className="module-info-item">
-    <div className="label">Module</div>
-    <div className="value">8 of 13</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Duration</div>
-    <div className="value">1 Week</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Difficulty</div>
-    <div className="value">Advanced</div>
-  </div>
-</div>
+<DocHeader
+  module="Module 08 — Animations & Gestures"
+  duration="1 week"
+  readingTime="55 min"
+  difficulty="Advanced"
+  tags={['reanimated', 'worklets', 'shared-values', 'layout-animation']}
+/>
+
+<LearningObjectives
+  items={[
+    'Understand the two-thread model: JS thread vs UI thread',
+    'Use Reanimated 3 shared values, derived values, and animated styles',
+    'Pick between withTiming, withSpring, and withDecay with intent',
+    'Apply layout animations for instant UX wins',
+    'Debug the single most common source of jank: JS-thread callbacks running per frame',
+  ]}
+/>
+
+<Prerequisites
+  items={[
+    { label: 'Module 03 — Architecture', href: '/docs/react-native-core/architecture', level: 'required' },
+    { label: 'Module 02 — Advanced React', href: '/docs/react-fundamentals/advanced-react', level: 'recommended' },
+  ]}
+/>
 
 ## Why 60fps is non-negotiable
 
@@ -308,6 +318,64 @@ The image morphs between positions across the navigation transition — the kind
 - **Profile with the perf monitor** to separate JS FPS from UI FPS and pinpoint the bottleneck.
 </Callout>
 
+<KnowledgeCheck
+  questions={[
+    {
+      q: 'Why do Reanimated animations stay smooth under JS load?',
+      options: [
+        'They run on the UI thread via worklets; JS congestion does not stall them',
+        'They use GPU compositors exclusively',
+        'They skip frames automatically',
+        'They bypass React',
+      ],
+      answer: 0,
+      explain: 'Worklets execute on the UI thread each frame, so JS-thread work no longer steals frames from animation.',
+    },
+    {
+      q: 'Prefer withSpring over withTiming when…',
+      options: [
+        'The motion should feel organic and responsive to interruptions',
+        'You want exact duration control',
+        'You need easing curves',
+        'You need linear motion',
+      ],
+      answer: 0,
+      explain: 'Springs handle interruptions gracefully — critical for gesture-driven UI. Timing is for exact-duration choreography.',
+    },
+    {
+      q: 'Layout animations are ideal for…',
+      options: [
+        'High-performance custom choreography',
+        'Instant "animate-in-on-change" transitions when an element enters, exits, or moves due to layout',
+        '60fps video',
+        'Complex pans',
+      ],
+      answer: 1,
+      explain: 'LayoutAnimation/Reanimated layout gives free animation-on-layout-change. Reach for it before hand-rolling anything.',
+    },
+  ]}
+/>
+
+<Lab
+  title="Animated tab bar indicator"
+  duration="~45 min"
+  difficulty="Advanced"
+  goal="Animate a tab bar indicator that smoothly slides between tabs with a spring, and snaps back on cancel."
+>
+
+1. Use Reanimated shared values tied to active tab index.
+2. Interpolate the indicator translateX.
+3. Trigger withSpring on tab change.
+4. Verify on mid-range Android: no dropped frames across 20 rapid tab switches.
+
+</Lab>
+
 ## Next steps
 
-→ Revisit [Architecture Overview](/docs/react-native-core/architecture) for the thread model that makes 60fps possible, or explore the [Popular Libraries](/docs/ecosystem/popular-libraries) catalog for more animation tools.
+<NextUp
+  items={[
+    { kind: 'prev', title: 'Module 07 — Backend Services', href: '/docs/firebase-backend/services', description: 'Before polishing the UX.' },
+    { kind: 'next', title: 'Gestures & Drawing', href: '/docs/animations-gestures/gestures-drawing', description: 'Gesture Handler + Skia canvas.' },
+    { kind: 'related', title: 'Capstone — Fitness Tracker', href: '/capstones/fitness-tracker', description: 'Motion-first app built on this.' },
+  ]}
+/>

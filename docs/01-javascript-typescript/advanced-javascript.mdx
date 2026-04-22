@@ -4,24 +4,34 @@ title: Advanced JavaScript
 description: Deep dive into closures, prototypes, the event loop, and the runtime mechanics that React Native code depends on
 ---
 
-import {Callout, FeatureGrid, ComparisonCard} from '@site/src/components/Doc';
+import {Callout, FeatureGrid, ComparisonCard, DocHeader, LearningObjectives, Prerequisites, KnowledgeCheck, Lab, NextUp, LiveCode} from '@site/src/components/Doc';
 
 # Advanced JavaScript
 
-<div className="module-info">
-  <div className="module-info-item">
-    <div className="label">Module</div>
-    <div className="value">1 of 13</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Duration</div>
-    <div className="value">3 Days</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Difficulty</div>
-    <div className="value">Intermediate</div>
-  </div>
-</div>
+<DocHeader
+  module="Module 01 — JavaScript & TypeScript"
+  duration="3 days"
+  readingTime="40 min"
+  difficulty="Intermediate"
+  tags={['javascript', 'closures', 'event-loop', 'runtime']}
+/>
+
+<LearningObjectives
+  items={[
+    'Explain why closures cause stale-state bugs in hooks, and how to fix them',
+    'Reason about the call stack, task queue, and microtask queue in RN',
+    'Know when `this` is what you expect (and when it is not)',
+    'Recognize memory leak sources: listeners, timers, retained closures',
+    'Use WeakMap / WeakRef appropriately for caches',
+  ]}
+/>
+
+<Prerequisites
+  items={[
+    { label: 'ES6+ Essentials', href: '/docs/javascript-typescript/es6-essentials', level: 'required' },
+    { label: '6+ months of JavaScript or equivalent language experience', level: 'recommended' },
+  ]}
+/>
 
 ## Beyond syntax — the runtime model
 
@@ -317,6 +327,74 @@ async function loadAndSave() {
 - **Throw Error instances with cause chains**; never silently swallow.
 </Callout>
 
+<KnowledgeCheck
+  questions={[
+    {
+      q: 'Why does an interval started inside `useEffect(() => {}, [])` often log stale state?',
+      options: [
+        'useEffect runs before state updates',
+        'The callback closes over the `count` from the render where it was defined; that binding never updates',
+        'React batches all interval ticks',
+        'setInterval in RN is broken',
+      ],
+      answer: 1,
+      explain: 'The function captured by setInterval keeps its original scope. Use a functional setState or a ref to read live state.',
+    },
+    {
+      q: 'A Promise `.then()` schedules its callback as a…',
+      options: ['Macrotask', 'Microtask', 'Immediate', 'Render task'],
+      answer: 1,
+      explain: 'Microtasks drain fully between macrotasks. A chain of Promise.then can starve setTimeouts if you let it.',
+    },
+    {
+      q: 'What does `useRef` help with that useState cannot?',
+      options: [
+        'Holding a mutable value whose change does NOT trigger a re-render',
+        'Persisting state across app cold starts',
+        'Deep equality checks',
+        'Running effects only once',
+      ],
+      answer: 0,
+      explain: 'Refs are the "mutable cell" that effects/event handlers can read to avoid stale closures without re-rendering.',
+    },
+  ]}
+/>
+
+<Lab
+  title="Fix a stale-closure bug"
+  duration="~30 min"
+  difficulty="Intermediate"
+  goal="Given a hook that increments a counter once per second, explain why the displayed value is stuck, then fix it in two different ways."
+>
+
+Starting point:
+
+```tsx
+function useTicker() {
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    const id = setInterval(() => {
+      setCount(count + 1); // bug
+    }, 1000);
+    return () => clearInterval(id);
+  }, []);
+  return count;
+}
+```
+
+1. Reproduce the bug in a fresh RN screen.
+2. Fix it with a functional updater.
+3. Fix it again with a ref pattern.
+4. Explain (in a comment) why both fixes work.
+
+</Lab>
+
 ## Next steps
 
-→ Continue to [TypeScript Fundamentals](/docs/javascript-typescript/typescript-fundamentals) to add type safety on top of these foundations.
+<NextUp
+  items={[
+    { kind: 'prev', title: 'ES6+ Essentials', href: '/docs/javascript-typescript/es6-essentials', description: 'Refresh syntax before tackling runtime.' },
+    { kind: 'next', title: 'TypeScript Fundamentals', href: '/docs/javascript-typescript/typescript-fundamentals', description: 'Layer types on top of the runtime model.' },
+    { kind: 'related', title: 'Module 11 — Performance', href: '/docs/performance/react-performance', description: 'Where closures, memoization, and event loop timing pay off.' },
+  ]}
+/>

@@ -4,24 +4,35 @@ title: Setup & Environment
 description: Deep dive into setting up React Native development - Expo vs bare, Node, watchman, Xcode, Android Studio, and a healthy day-1 workflow
 ---
 
-import {Callout, FeatureGrid, ComparisonCard} from '@site/src/components/Doc';
+import {Callout, FeatureGrid, ComparisonCard, DocHeader, LearningObjectives, Prerequisites, KnowledgeCheck, Lab, NextUp} from '@site/src/components/Doc';
 
 # Setup & Environment
 
-<div className="module-info">
-  <div className="module-info-item">
-    <div className="label">Module</div>
-    <div className="value">3 of 13</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Duration</div>
-    <div className="value">1 Day</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Difficulty</div>
-    <div className="value">Beginner</div>
-  </div>
-</div>
+<DocHeader
+  module="Module 03 — React Native Core"
+  duration="1 day"
+  readingTime="25 min"
+  difficulty="Beginner"
+  tags={['setup', 'expo', 'tooling', 'day-one']}
+/>
+
+<LearningObjectives
+  items={[
+    'Pick Expo vs. bare React Native with full awareness of the tradeoff',
+    'Install Node, watchman, Xcode, Android Studio cleanly on macOS / Windows',
+    'Boot your first Expo app in under 10 minutes',
+    'Set up a dev client so you can use any native module',
+    'Wire the recommended daily workflow: ESLint, Prettier, VSCode, DevTools',
+  ]}
+/>
+
+<Prerequisites
+  items={[
+    { label: 'Module 01 — JavaScript & TypeScript', href: '/docs/javascript-typescript/es6-essentials', level: 'required' },
+    { label: 'A Mac for iOS development (simulator requires Xcode)', level: 'recommended' },
+    { label: 'A physical phone for later testing', level: 'optional' },
+  ]}
+/>
 
 ## Choose your starting point first
 
@@ -332,6 +343,68 @@ Forty minutes of upfront work; weeks of saved time.
 - **Reactotron + React DevTools + Hermes profiler** ready before you need them.
 </Callout>
 
+<KnowledgeCheck
+  questions={[
+    {
+      q: 'For a brand-new 2026 app with no existing native code, which do you choose?',
+      options: [
+        'Bare React Native — full control',
+        'Expo with dev client — CNG, EAS Build, and full native access when you need it',
+        'Expo Go only',
+        'Capacitor',
+      ],
+      answer: 1,
+      explain: 'Expo with dev client is the default because CNG regenerates native projects and EAS handles signing — while still giving full native access via config plugins.',
+    },
+    {
+      q: 'CNG (Continuous Native Generation) means…',
+      options: [
+        'The app.config source is the truth; iOS/Android folders are regenerated on every build',
+        'Native code is compiled continuously',
+        'There is no native code',
+        'Updates are delivered OTA',
+      ],
+      answer: 0,
+      explain: 'With CNG you never commit ios/android. Config plugins express the native setup declaratively.',
+    },
+    {
+      q: 'First thing you install after `npx create-expo-app`:',
+      options: [
+        'ESLint + Prettier + TypeScript config',
+        'Analytics',
+        'Redux Toolkit',
+        'react-navigation',
+      ],
+      answer: 0,
+      explain: 'Code quality scaffolding on day zero saves weeks later. Lint/format rules, CI checks, hook failures pay off exponentially.',
+    },
+  ]}
+/>
+
+<Lab
+  title="Bootstrap your daily environment"
+  duration="~90 min"
+  difficulty="Beginner"
+  goal="Stand up an Expo project, run it on both iOS and Android, and verify your dev workflow feels instant."
+>
+
+1. Install Node 20+, watchman, Xcode (with CLT), Android Studio + an emulator.
+2. `npx create-expo-app@latest rn-training --template blank-typescript`
+3. Run on iOS simulator (`npm run ios`) and Android emulator (`npm run android`).
+4. Add a change to `App.tsx`, confirm fast refresh updates both targets in under 2 seconds.
+5. Add ESLint, Prettier, and a strict `tsconfig.json`. Confirm `tsc --noEmit` passes.
+6. Install the Dev Client: `npx expo install expo-dev-client` and create a development build via EAS.
+
+**Done when:** Both simulators show the same screen, fast refresh works, and you understand what each tool does.
+
+</Lab>
+
 ## Next steps
 
-→ Continue to [React Native Architecture](/docs/react-native-core/architecture) to understand what just got installed.
+<NextUp
+  items={[
+    { kind: 'next', title: 'React Native Architecture', href: '/docs/react-native-core/architecture', description: 'What just got installed — Bridge, JSI, Fabric.' },
+    { kind: 'related', title: 'Module 12 — CI/CD Pipelines', href: '/docs/publishing-deployment/cicd-pipelines', description: 'Lock in this setup in CI from day one.' },
+    { kind: 'related', title: 'Glossary', href: '/glossary', description: 'Every acronym — Expo, CNG, EAS, Hermes.' },
+  ]}
+/>

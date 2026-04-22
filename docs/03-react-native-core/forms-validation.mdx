@@ -4,24 +4,34 @@ title: Forms & Validation
 description: Deep dive into React Native forms - controlled inputs, react-hook-form, Zod schemas, accessibility, and the keyboard
 ---
 
-import {Callout, FeatureGrid, ComparisonCard, LibraryGrid} from '@site/src/components/Doc';
+import {Callout, FeatureGrid, ComparisonCard, LibraryGrid, DocHeader, LearningObjectives, Prerequisites, KnowledgeCheck, Lab, NextUp} from '@site/src/components/Doc';
 
 # Forms & Validation
 
-<div className="module-info">
-  <div className="module-info-item">
-    <div className="label">Module</div>
-    <div className="value">3 of 13</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Duration</div>
-    <div className="value">3 Days</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Difficulty</div>
-    <div className="value">Intermediate</div>
-  </div>
-</div>
+<DocHeader
+  module="Module 03 — React Native Core"
+  duration="3 days"
+  readingTime="45 min"
+  difficulty="Intermediate"
+  tags={['forms', 'react-hook-form', 'zod', 'validation']}
+/>
+
+<LearningObjectives
+  items={[
+    'Use react-hook-form Controller to wrap RN inputs cleanly',
+    'Validate with Zod schemas that also type the resulting data',
+    'Handle the keyboard with autofocus, return key order, and field-hopping',
+    'Show errors accessibly — live region, focused error, clear messaging',
+    'Test forms with RNTL without fighting the render model',
+  ]}
+/>
+
+<Prerequisites
+  items={[
+    { label: 'Core Components', href: '/docs/react-native-core/core-components', level: 'required' },
+    { label: 'Module 01 — TypeScript Fundamentals', href: '/docs/javascript-typescript/typescript-fundamentals', level: 'required' },
+  ]}
+/>
 
 ## The hidden complexity of mobile forms
 
@@ -379,6 +389,65 @@ Test with VoiceOver and TalkBack. A form that crashes screen-reader users is bro
 - **Accessibility is mandatory** — labels, hints, live regions, focus on first error.
 </Callout>
 
+<KnowledgeCheck
+  questions={[
+    {
+      q: 'Why wrap RN TextInputs in react-hook-form\'s <Controller>?',
+      options: [
+        'Because TextInput is not controlled',
+        'Because react-hook-form\'s uncontrolled model doesn\'t match RN\'s input components — Controller bridges them',
+        'Controller adds styling',
+        'It is required by Zod',
+      ],
+      answer: 1,
+      explain: 'react-hook-form optimizes on the web by reading DOM values directly. RN components don\'t expose that, so Controller wraps them as controlled inputs.',
+    },
+    {
+      q: 'Advantage of a Zod schema over inline validation:',
+      options: [
+        'Zod is faster',
+        'The schema validates AND types the resulting object — single source of truth',
+        'Zod replaces TypeScript',
+        'Zod is smaller than Yup',
+      ],
+      answer: 1,
+      explain: 'One schema, two outputs: runtime validation + compile-time type. The classic "write it once, get both" win.',
+    },
+    {
+      q: 'Best accessibility practice when a field fails validation:',
+      options: [
+        'Show a red border and let users figure it out',
+        'Focus the first invalid field, describe the error via accessibilityLabel/hint, and use a live region',
+        'Alert the user via push notification',
+        'Scroll to the top',
+      ],
+      answer: 1,
+      explain: 'Screen readers need to be told about the error and where to focus. Color alone fails for low-vision users.',
+    },
+  ]}
+/>
+
+<Lab
+  title="Sign-up form with Zod + RHF"
+  duration="~60 min"
+  difficulty="Intermediate"
+  goal="Build an accessible sign-up form with email, password (strength), confirm password, and terms acceptance — validated by Zod."
+>
+
+1. Define the Zod schema with refinement for password match + strength.
+2. Use `useForm({ resolver: zodResolver(schema) })`.
+3. Each field is a `<Controller>`.
+4. On submit, show inline errors and focus the first invalid field.
+5. Add keyboardType, returnKeyType, and onSubmitEditing wiring between fields.
+
+</Lab>
+
 ## Next steps
 
-→ Continue to [Lists & Input](/docs/react-native-core/lists-and-input) for high-performance list rendering and gesture-aware inputs.
+<NextUp
+  items={[
+    { kind: 'prev', title: 'Styling & Responsive Design', href: '/docs/react-native-core/styling-responsive', description: 'The visual layer around the form.' },
+    { kind: 'next', title: 'Platform APIs', href: '/docs/react-native-core/platform-apis', description: 'Linking, AppState, Clipboard, Platform.' },
+    { kind: 'related', title: 'Module 10 — Unit Testing', href: '/docs/testing-qa/unit-testing', description: 'Test forms without flakiness.' },
+  ]}
+/>

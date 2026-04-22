@@ -4,24 +4,34 @@ title: Local & Global State
 description: Deep dive into useState, useReducer, Context, Redux Toolkit, Zustand, TanStack Query, and when to use each
 ---
 
-import {Diagram, ReduxFlowDiagram, NetworkingDiagram, Callout, ComparisonCard, FeatureGrid, LibraryGrid} from '@site/src/components/Doc';
+import {Diagram, ReduxFlowDiagram, NetworkingDiagram, Callout, ComparisonCard, FeatureGrid, LibraryGrid, DocHeader, LearningObjectives, Prerequisites, KnowledgeCheck, Lab, NextUp} from '@site/src/components/Doc';
 
 # Local & Global State
 
-<div className="module-info">
-  <div className="module-info-item">
-    <div className="label">Module</div>
-    <div className="value">5 of 13</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Duration</div>
-    <div className="value">1 Week</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Difficulty</div>
-    <div className="value">Intermediate</div>
-  </div>
-</div>
+<DocHeader
+  module="Module 05 — State Management"
+  duration="1 week"
+  readingTime="50 min"
+  difficulty="Intermediate"
+  tags={['state', 'zustand', 'redux', 'context', 'tanstack-query']}
+/>
+
+<LearningObjectives
+  items={[
+    'Split state into server vs client — use TanStack Query for server, Zustand for client',
+    'Know when Context is the right answer and when it is the cause of re-render storms',
+    'Choose Zustand over Redux Toolkit (or vice versa) with a clear rationale',
+    'Structure a feature-sliced store that scales past 20 screens',
+    'Model async flows with proper loading/error/success states',
+  ]}
+/>
+
+<Prerequisites
+  items={[
+    { label: 'Module 02 — React Core Concepts', href: '/docs/react-fundamentals/core-concepts', level: 'required' },
+    { label: 'Module 01 — TypeScript with React', href: '/docs/javascript-typescript/typescript-react', level: 'required' },
+  ]}
+/>
 
 ## Why state management matters
 
@@ -551,6 +561,65 @@ Use **Zustand for client state + TanStack Query for server state** for almost ev
 - Never mutate state. Never store derivations. Always use the updater form of `setState` for dependent updates.
 </Callout>
 
+<KnowledgeCheck
+  questions={[
+    {
+      q: 'Which state belongs in TanStack Query?',
+      options: [
+        'The currently opened modal',
+        'Anything the server is the authority on — products, orders, users',
+        'A counter',
+        'Route params',
+      ],
+      answer: 1,
+      explain: 'TanStack Query is for server state (has a source of truth on the server). Client state belongs elsewhere.',
+    },
+    {
+      q: 'Why is a single giant Context for "app state" often a mistake?',
+      options: [
+        'Contexts cannot hold objects',
+        'Every consumer re-renders on any change — slicing by concern (auth, theme, etc.) contains renders',
+        'Contexts are slow',
+        'Contexts cannot be typed',
+      ],
+      answer: 1,
+      explain: 'A single context triggers everyone on every update. Split by concern and memoize values.',
+    },
+    {
+      q: 'Zustand vs Redux Toolkit — typical choice:',
+      options: [
+        'Zustand for small/medium apps with simple flows; RTK when you need dev tools, time-travel, or an opinionated enterprise structure',
+        'Redux Toolkit is faster',
+        'Zustand for big apps, RTK for small',
+        'They are interchangeable',
+      ],
+      answer: 0,
+      explain: 'Zustand is the modern default for its ergonomics. RTK still wins when the team wants a rigid, testable, observable architecture.',
+    },
+  ]}
+/>
+
+<Lab
+  title="Model cart with Zustand + TanStack Query for catalog"
+  duration="~60 min"
+  difficulty="Intermediate"
+  goal="Build a tiny shop screen where the catalog comes from TanStack Query and the cart lives in Zustand with MMKV persistence."
+>
+
+1. `useProducts()` — TanStack Query hook for `/products`.
+2. `useCart()` — Zustand store with add/remove/clear, persisted to MMKV.
+3. Home screen: FlatList of products, Add to cart button.
+4. Cart screen: subtotal, remove items.
+5. Verify: offline/cold restart retains cart but NOT the stale catalog cache.
+
+</Lab>
+
 ## Next steps
 
-→ Continue to [Modern State Patterns](/docs/state-management/modern-state) for advanced patterns, normalized state, and feature-sliced design.
+<NextUp
+  items={[
+    { kind: 'prev', title: 'Module 04 — Advanced Navigation', href: '/docs/navigation-routing/advanced-navigation', description: 'Where auth state drives navigators.' },
+    { kind: 'next', title: 'Modern State Patterns', href: '/docs/state-management/modern-state', description: 'Normalization, state machines, feature-sliced design.' },
+    { kind: 'related', title: 'Module 06 — REST & GraphQL', href: '/docs/networking-api/rest-graphql', description: 'The server layer for TanStack Query.' },
+  ]}
+/>

@@ -1,0 +1,196 @@
+---
+title: "Capstone: Fitness & Habit Tracker"
+description: Build an animation-first fitness tracker with Reanimated 3, Gesture Handler, and Skia.
+---
+
+import CapstoneLayout from '@site/src/components/Capstone/CapstoneLayout';
+import { Callout, StepList, Lab, NextUp, KnowledgeCheck } from '@site/src/components/Doc';
+
+export const meta = {
+  emoji: '💪',
+  title: 'Fitness & Habit Tracker',
+  tagline: 'Motion, gestures, and streaks that feel alive — 60fps everywhere.',
+  difficulty: 'Advanced',
+  duration: '2 weeks (~35h)',
+  outcomes: [
+    'Architect an app where UI thread never drops frames',
+    'Build gesture-driven workout logging with pan + long-press',
+    'Animate progress rings with Skia',
+    'Persist data locally with MMKV + migrations',
+    'Implement streak calendars with haptics',
+    'Ship shared element transitions between screens',
+  ],
+  stack: ['Reanimated 3', 'Gesture Handler', 'Skia', 'MMKV', 'Expo Router', 'Victory Native', 'Haptics'],
+  modules: ['Module 08 — Animations', 'Module 08 — Gestures', 'Module 05 — Persistence', 'Module 11 — Performance'],
+};
+
+<CapstoneLayout meta={meta}>
+
+## The "it feels alive" test
+
+A fitness app lives or dies on *feel*. If a pan lags 2 frames, if a ring jumps instead of sweeping, if a haptic misses the tap — users abandon. Your entire architecture must protect the 60/120fps budget on the UI thread.
+
+```mermaid
+flowchart LR
+  T[User touch] -->|JS| D[Dispatch]
+  D -->|Bridge hop = jank| UI[UI thread]
+
+  T2[User touch] -->|worklet| UI2[UI thread direct]
+
+  style D fill:#fecaca
+  style UI2 fill:#a7f3d0
+```
+
+Route all motion through **worklets** (Reanimated's UI-thread JS). Only bounce to the JS thread when you have to — completion callbacks, navigation, disk writes.
+
+## Milestones
+
+<StepList
+  steps={[
+    { title: 'Week 1 — Core motion', body: 'Home screen with animated ring, gesture-driven workout list, shared element on tap.' },
+    { title: 'Week 2 — Data + polish', body: 'MMKV persistence, streak calendar with Skia, haptic feedback, widget previews.' },
+  ]}
+/>
+
+## Step 1 — The progress ring (Skia)
+
+Skia renders on the UI thread — no bridge, no jank. Animate the `startAngle` via a `useSharedValue`, feed it into the `Path` via a derived value.
+
+```tsx
+const progress = useSharedValue(0);
+const path = useDerivedValue(() => {
+  'worklet';
+  const p = Skia.Path.Make();
+  const radius = 100;
+  const endAngle = progress.value * 360;
+  p.addArc({x: 0, y: 0, width: radius * 2, height: radius * 2}, -90, endAngle);
+  return p;
+});
+
+<Canvas>
+  <Path path={path} color="#4F46E5" style="stroke" strokeWidth={12} />
+</Canvas>
+```
+
+<Callout kind="tip" title="Use withSpring, not withTiming">
+Springs feel alive; easings feel robotic. For organic UI (rings, cards, drag-releases), default to `withSpring` with `{ damping: 15, stiffness: 120 }`.
+</Callout>
+
+## Step 2 — Gesture-driven workout rows
+
+Pan-to-delete, long-press-to-reorder — all handled by `react-native-gesture-handler` composed gestures.
+
+```tsx
+const translateX = useSharedValue(0);
+const pan = Gesture.Pan()
+  .onChange((e) => { translateX.value = e.translationX; })
+  .onEnd((e) => {
+    if (Math.abs(e.translationX) > 120) {
+      translateX.value = withTiming(e.translationX > 0 ? 400 : -400, {}, () => {
+        runOnJS(onDelete)(item.id);
+      });
+    } else {
+      translateX.value = withSpring(0);
+    }
+  });
+```
+
+## Step 3 — MMKV with migrations
+
+```ts
+// src/storage/db.ts
+const storage = new MMKV({ id: 'fitness-db' });
+const SCHEMA_VERSION = 2;
+
+function migrate() {
+  const v = storage.getNumber('schemaVersion') ?? 0;
+  if (v < 1) { /* seed defaults */ }
+  if (v < 2) { /* add streak field to workouts */ }
+  storage.set('schemaVersion', SCHEMA_VERSION);
+}
+migrate();
+```
+
+Run the migration once at app launch — before any store reads.
+
+## Step 4 — Streak calendar with Skia
+
+The calendar is 31 cells; each is a rounded rect whose opacity reflects that day's completion. All rendered on the UI thread via Skia — no re-renders when you scroll between months.
+
+## Step 5 — Haptics (they matter)
+
+```ts
+import * as Haptics from 'expo-haptics';
+
+// On workout complete:
+Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+// On row delete swipe threshold:
+Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+```
+
+Haptics are not garnish — they're latency-compensators. If a tap happens but the visual lag is perceptible, a well-timed haptic makes the UI feel instant.
+
+<Lab
+  title="Ship the fitness tracker v1"
+  goal="A working app where you can add a workout, see the streak ring animate, swipe-to-delete, and the entire experience holds 60fps on a mid-range Android."
+  duration="~10h"
+  difficulty="Advanced"
+>
+
+1. Clone the starter repo.
+2. Enable the Performance Monitor overlay (⌘+D → Show Perf Monitor).
+3. Build Steps 1–2. **Target: 0 JS frame drops while panning.**
+4. Run on a physical Android mid-range device. Measure frame time with Perfetto.
+5. If you see drops, refactor offending handlers to worklets until they disappear.
+
+**Done when:** Physical mid-range Android holds 60fps during a full 30-second pan-and-release session.
+
+</Lab>
+
+<KnowledgeCheck
+  questions={[
+    {
+      q: 'Why are gesture handlers much smoother with Reanimated than without?',
+      options: [
+        'Reanimated uses GPU acceleration',
+        'Gesture events and animations both run on the UI thread, avoiding a bridge hop per frame',
+        'Reanimated has a faster event loop',
+        'It uses fewer CPU cycles',
+      ],
+      answer: 1,
+      explain: 'Every bridge hop costs roughly a frame at 60fps. Worklets keep gesture + animation on the UI thread end-to-end.',
+    },
+    {
+      q: 'When must you use runOnJS?',
+      options: [
+        'When you need to dispatch to a Zustand store, call navigation, or write to MMKV — anything that lives on the JS thread',
+        'Always, at the end of every gesture',
+        'Only for animations longer than 500ms',
+        'Never — Reanimated handles it automatically',
+      ],
+      answer: 0,
+      explain: 'Worklets cannot call JS-thread-only code directly. runOnJS schedules a hop back when you genuinely need one.',
+    },
+    {
+      q: 'Why does Skia avoid frame drops that regular View animations hit?',
+      options: [
+        'Skia uses Metal on iOS',
+        'Skia rendering happens on the UI thread with no reconciliation, bypassing the React render cycle',
+        'Skia is native code',
+        'Skia pre-rasterizes at build time',
+      ],
+      answer: 1,
+      explain: 'A regular animated View triggers React re-renders and layout. Skia draws directly from shared values each UI frame with no React involvement.',
+    },
+  ]}
+/>
+
+<NextUp
+  items={[
+    { kind: 'prev', title: 'E-Commerce Marketplace', href: '/capstones/ecommerce', description: 'The state-and-payments sibling.' },
+    { kind: 'next', title: 'Travel Companion', href: '/capstones/travel-companion', description: 'Location, maps, and offline-first.' },
+    { kind: 'related', title: 'Module 08 — Animations', href: '/docs/animations-gestures/animations', description: 'Reanimated 3 fundamentals used here.' },
+  ]}
+/>
+
+</CapstoneLayout>

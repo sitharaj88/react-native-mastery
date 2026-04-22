@@ -4,24 +4,34 @@ title: Native Integration
 description: Deep dive into bridging native modules - JSI, TurboModules, Fabric, and writing platform code that React Native can call
 ---
 
-import {Diagram, BridgeDiagram, ThreadsDiagram, Callout, ComparisonCard, FeatureGrid} from '@site/src/components/Doc';
+import {Diagram, BridgeDiagram, ThreadsDiagram, Callout, ComparisonCard, FeatureGrid, DocHeader, LearningObjectives, Prerequisites, KnowledgeCheck, Lab, NextUp} from '@site/src/components/Doc';
 
 # Native Integration
 
-<div className="module-info">
-  <div className="module-info-item">
-    <div className="label">Module</div>
-    <div className="value">9 of 13</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Duration</div>
-    <div className="value">5 Days</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Difficulty</div>
-    <div className="value">Advanced</div>
-  </div>
-</div>
+<DocHeader
+  module="Module 09 — Native Modules"
+  duration="5 days"
+  readingTime="55 min"
+  difficulty="Advanced"
+  tags={['turbomodules', 'fabric', 'expo-modules', 'codegen']}
+/>
+
+<LearningObjectives
+  items={[
+    'Write a TurboModule with Codegen specs + Swift/Kotlin implementations',
+    'Author an Expo module with expo-modules-core — no native project editing needed',
+    'Build a Fabric-compatible native UI component',
+    'Expose native events and observers to JS',
+    'Choose between Expo Modules and raw TurboModules with intent',
+  ]}
+/>
+
+<Prerequisites
+  items={[
+    { label: 'Module 03 — Architecture', href: '/docs/react-native-core/architecture', level: 'required' },
+    { label: 'Familiarity with Swift or Kotlin', level: 'recommended' },
+  ]}
+/>
 
 ## Why you need native code at all
 
@@ -341,6 +351,65 @@ module.exports = {
 - **Distribute as a normal npm package**; autolinking + Expo Modules config handle the wiring.
 </Callout>
 
+<KnowledgeCheck
+  questions={[
+    {
+      q: 'Codegen\'s role is to…',
+      options: [
+        'Compile Swift to JavaScript',
+        'Generate TypeScript + C++ bindings from a spec, eliminating runtime type checks and duplicate code',
+        'Bundle assets',
+        'Create test harnesses',
+      ],
+      answer: 1,
+      explain: 'The spec is the contract; Codegen produces the boilerplate both sides need to agree on.',
+    },
+    {
+      q: 'Prefer Expo Modules over raw TurboModules when…',
+      options: [
+        'You want a friendlier DX and CNG compatibility — Expo Modules wrap TurboModules with ergonomic Swift/Kotlin DSLs',
+        'You need lower-level C++',
+        'You want JVM access',
+        'The app is iOS-only',
+      ],
+      answer: 0,
+      explain: 'Expo Modules let you write native code declaratively and still benefit from the New Architecture.',
+    },
+    {
+      q: 'Fabric components require…',
+      options: [
+        'A spec file that Codegen reads to generate C++ shadow node + JS bindings',
+        'No changes',
+        'A separate Metro plugin',
+        'Only iOS setup',
+      ],
+      answer: 0,
+      explain: 'Fabric components live in the C++ renderer. Codegen ensures both sides match.',
+    },
+  ]}
+/>
+
+<Lab
+  title="Wrap a tiny native library"
+  duration="~120 min"
+  difficulty="Advanced"
+  goal="Expose an OS API (e.g., iOS SensorKit or Android BiometricManager) to JS as a typed Expo Module, with an observer that streams events."
+>
+
+1. `npx create-expo-module`.
+2. Define the spec (method + event).
+3. Implement Swift + Kotlin.
+4. Use it in a demo app; verify the stream.
+5. Ship the module as a local module in your monorepo.
+
+</Lab>
+
 ## Next steps
 
-→ Continue to [Device Features](/docs/native-modules/device-features) for camera, sensors, biometrics, or [Platform Features](/docs/native-modules/platform-features) for OS-specific integrations.
+<NextUp
+  items={[
+    { kind: 'prev', title: 'Module 08 — Gestures', href: '/docs/animations-gestures/gestures-drawing', description: 'Where gestures need native precision.' },
+    { kind: 'next', title: 'Device Features', href: '/docs/native-modules/device-features', description: 'Camera, sensors, biometrics.' },
+    { kind: 'related', title: 'New Architecture', href: '/docs/advanced-topics/new-architecture', description: 'JSI/Fabric in depth.' },
+  ]}
+/>

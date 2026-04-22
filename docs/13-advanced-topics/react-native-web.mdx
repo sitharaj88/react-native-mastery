@@ -4,24 +4,34 @@ title: React Native Web
 description: Deep dive into React Native Web - sharing components across mobile and web, the trade-offs, and when to use Solito vs separate apps
 ---
 
-import {Callout, FeatureGrid, ComparisonCard, LibraryGrid} from '@site/src/components/Doc';
+import {Callout, FeatureGrid, ComparisonCard, LibraryGrid, DocHeader, LearningObjectives, Prerequisites, KnowledgeCheck, Lab, NextUp} from '@site/src/components/Doc';
 
 # React Native Web
 
-<div className="module-info">
-  <div className="module-info-item">
-    <div className="label">Module</div>
-    <div className="value">13 of 13</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Duration</div>
-    <div className="value">3 Days</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Difficulty</div>
-    <div className="value">Advanced</div>
-  </div>
-</div>
+<DocHeader
+  module="Module 13 — Advanced & Emerging"
+  duration="3 days"
+  readingTime="40 min"
+  difficulty="Advanced"
+  tags={['react-native-web', 'solito', 'universal-apps', 'expo-web']}
+/>
+
+<LearningObjectives
+  items={[
+    'Understand what RN Web actually ships — View/Text → div/span with style tricks',
+    'Decide between universal code (Solito + Expo Router) and separate apps',
+    'Handle the gaps: hover states, keyboard, SEO, SSR',
+    'Optimize web-specific bundle size when sharing code',
+    'Know when a web-first team should reject RN Web',
+  ]}
+/>
+
+<Prerequisites
+  items={[
+    { label: 'Monorepo & Code Sharing', href: '/docs/advanced-topics/monorepo-code-sharing', level: 'required' },
+    { label: 'Module 04 — Navigation', href: '/docs/navigation-routing/react-navigation', level: 'recommended' },
+  ]}
+/>
 
 ## The promise — and the honest truth
 
@@ -255,6 +265,64 @@ This stack scales from 2-engineer startups to 50-engineer product orgs.
 - **Share logic packages always; share UI when UX is genuinely shared.**
 </Callout>
 
+<KnowledgeCheck
+  questions={[
+    {
+      q: 'RN Web renders RN components as…',
+      options: [
+        'Canvas elements',
+        'DOM elements (div, span, img) with cross-platform style compilation',
+        'Native widgets',
+        'WebAssembly',
+      ],
+      answer: 1,
+      explain: 'Under the hood, View becomes div. That\'s why most things "just work" — and why some things don\'t.',
+    },
+    {
+      q: 'Solito\'s main contribution is…',
+      options: [
+        'A universal navigation API that maps to React Navigation on mobile and Next.js on web',
+        'A UI kit',
+        'A bundler',
+        'A test runner',
+      ],
+      answer: 0,
+      explain: 'Solito solves the gnarliest part of universal apps: shared navigation semantics across mobile and web.',
+    },
+    {
+      q: 'Reject RN Web when…',
+      options: [
+        'Web is your primary product, SEO is critical, and your design system is CSS-first',
+        'You only have one designer',
+        'You want TypeScript',
+        'You dislike monorepos',
+      ],
+      answer: 0,
+      explain: 'RN Web\'s ceiling is real. A web-first product deserves a web-native stack.',
+    },
+  ]}
+/>
+
+<Lab
+  title="Share a feature across mobile + web"
+  duration="~90 min"
+  difficulty="Advanced"
+  goal="Ship a small feature (e.g., a product detail screen) that runs on iOS, Android, and a Next.js web app, driven by Solito."
+>
+
+1. In your monorepo, add Expo Router + Solito.
+2. Build the screen with platform-shared code.
+3. Run `expo start` and `next dev`.
+4. Verify: tapping a product on mobile and clicking on web both land on the same logical screen.
+
+</Lab>
+
 ## Next steps
 
-→ Continue to [Emerging Trends](/docs/advanced-topics/emerging-trends) for what's next, or revisit [Monorepo & Code Sharing](/docs/advanced-topics/monorepo-code-sharing) for the workspace setup.
+<NextUp
+  items={[
+    { kind: 'prev', title: 'Monorepo & Code Sharing', href: '/docs/advanced-topics/monorepo-code-sharing', description: 'The workspace housing both apps.' },
+    { kind: 'next', title: 'Emerging Trends', href: '/docs/advanced-topics/emerging-trends', description: 'What\'s next after universal.' },
+    { kind: 'related', title: 'Module 02 — Advanced React', href: '/docs/react-fundamentals/advanced-react', description: 'RSC + Suspense land on web first.' },
+  ]}
+/>

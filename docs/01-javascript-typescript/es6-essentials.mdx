@@ -4,24 +4,34 @@ title: ES6+ Essentials
 description: The modern JavaScript features that React Native code is built on - destructuring, spread, modules, async/await, optional chaining
 ---
 
-import {Callout, FeatureGrid, ComparisonCard} from '@site/src/components/Doc';
+import {Callout, FeatureGrid, ComparisonCard, DocHeader, LearningObjectives, Prerequisites, KnowledgeCheck, Lab, NextUp, LiveCode} from '@site/src/components/Doc';
 
 # ES6+ Essentials
 
-<div className="module-info">
-  <div className="module-info-item">
-    <div className="label">Module</div>
-    <div className="value">1 of 13</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Duration</div>
-    <div className="value">2 Days</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Difficulty</div>
-    <div className="value">Beginner</div>
-  </div>
-</div>
+<DocHeader
+  module="Module 01 — JavaScript & TypeScript"
+  duration="2 days"
+  readingTime="25 min"
+  difficulty="Beginner"
+  tags={['javascript', 'es6', 'syntax', 'fundamentals']}
+/>
+
+<LearningObjectives
+  items={[
+    'Use destructuring, spread, and rest confidently in component props and hook returns',
+    'Pick the right variable declaration (const/let) and understand block scope',
+    'Write async/await code that handles errors cleanly',
+    'Apply optional chaining and nullish coalescing to eliminate guard clauses',
+    'Know which array/object methods return new values vs. mutate',
+  ]}
+/>
+
+<Prerequisites
+  items={[
+    { label: 'Basic programming knowledge (variables, functions, loops)', level: 'required' },
+    { label: 'Comfort reading code in any C-family language', level: 'recommended' },
+  ]}
+/>
 
 ## Why this matters before React
 
@@ -351,6 +361,94 @@ arr.findLast(x => x.active);
 - **structuredClone** for true deep copies.
 </Callout>
 
-## Next steps
+## Try it yourself
 
-→ Continue to [Advanced JavaScript](/docs/javascript-typescript/advanced-javascript) for closures, prototypes, event loop, and the runtime model.
+<LiveCode
+  title="Destructuring + spread quick drill"
+  description="Edit freely; click Run to see the console output. Experiment with renaming, defaults, and nested destructuring."
+  code={`const user = { id: 42, name: 'Ada', prefs: { theme: 'dark', lang: 'en' } };
+
+// 1. Destructure with rename + default
+const { name: displayName = 'Anonymous', prefs: { theme } } = user;
+console.log(displayName, theme);
+
+// 2. Spread to produce an updated copy (no mutation)
+const updated = { ...user, name: 'Ada Lovelace' };
+console.log(updated === user, updated.name);
+
+// 3. Rest to collect remaining
+const { id, ...everythingElse } = user;
+console.log(id, everythingElse);`}
+/>
+
+<KnowledgeCheck
+  questions={[
+    {
+      q: 'Which of these assigns `fallback` only when `name` is null or undefined, not when it is an empty string?',
+      options: ['name || fallback', 'name ?? fallback', 'name && fallback', 'name ? name : fallback'],
+      answer: 1,
+      explain: '`??` treats only null/undefined as "missing". `||` also triggers for empty strings, 0, and false — often a bug.',
+    },
+    {
+      q: 'What does `const {a = 1, ...rest} = {b: 2}` produce?',
+      options: [
+        'a = 1, rest = {}',
+        'a = undefined, rest = {b: 2}',
+        'a = 1, rest = {b: 2}',
+        'Throws a TypeError',
+      ],
+      answer: 2,
+      explain: '`a` takes its default, and rest captures all other own enumerable keys — including `b`.',
+    },
+    {
+      q: 'Which pair is always equivalent?',
+      options: [
+        '`arr.map(x => x)` and `arr.slice()`',
+        '`await Promise.all(x)` and `await x`',
+        '`{...a, ...b}` and `Object.assign(a, b)`',
+        'None of these',
+      ],
+      answer: 0,
+      explain: '`arr.map(x => x)` returns a shallow copy equivalent to `slice()`. `Object.assign(a, b)` mutates `a`; the spread creates a new object.',
+    },
+  ]}
+/>
+
+<Lab
+  title="Rewrite a legacy function"
+  duration="~20 min"
+  difficulty="Beginner"
+  goal="Convert ES5-style code into idiomatic ES6+, using destructuring, spread, arrow functions, and async/await."
+>
+
+Starting point — rewrite this into modern code:
+
+```js
+function loadUser(id, cb) {
+  fetch('/api/users/' + id).then(function (r) {
+    return r.json();
+  }).then(function (data) {
+    cb(null, {id: data.id, name: data.name, prefs: data.prefs || {}});
+  }).catch(function (e) { cb(e); });
+}
+```
+
+Success criteria:
+- Uses `async`/`await` and throws on HTTP errors.
+- Returns a plain object using destructuring + spread.
+- No callback parameter.
+- Works with `const user = await loadUser(42)`.
+
+</Lab>
+
+## Key takeaways recap
+
+The next doc ([Advanced JavaScript](/docs/javascript-typescript/advanced-javascript)) builds on these. If any above felt shaky, spend another hour before moving on — the rest of the curriculum assumes fluency.
+
+<NextUp
+  items={[
+    { kind: 'next', title: 'Advanced JavaScript', href: '/docs/javascript-typescript/advanced-javascript', description: 'Closures, prototypes, event loop, memory model.' },
+    { kind: 'related', title: 'TypeScript Fundamentals', href: '/docs/javascript-typescript/typescript-fundamentals', description: 'Layer types on top once the ES6+ basics feel natural.' },
+    { kind: 'related', title: 'Glossary', href: '/glossary', description: 'Look up any RN term as you go.' },
+  ]}
+/>

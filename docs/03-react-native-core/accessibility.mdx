@@ -4,24 +4,34 @@ title: Accessibility
 description: Deep dive into building inclusive React Native apps - VoiceOver, TalkBack, semantic roles, focus order, dynamic type, and testing
 ---
 
-import {Callout, FeatureGrid, ComparisonCard} from '@site/src/components/Doc';
+import {Callout, FeatureGrid, ComparisonCard, DocHeader, LearningObjectives, Prerequisites, KnowledgeCheck, Lab, NextUp} from '@site/src/components/Doc';
 
 # Accessibility
 
-<div className="module-info">
-  <div className="module-info-item">
-    <div className="label">Module</div>
-    <div className="value">3 of 13</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Duration</div>
-    <div className="value">2 Days</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Difficulty</div>
-    <div className="value">Intermediate</div>
-  </div>
-</div>
+<DocHeader
+  module="Module 03 — React Native Core"
+  duration="2 days"
+  readingTime="35 min"
+  difficulty="Intermediate"
+  tags={['a11y', 'voiceover', 'talkback', 'dynamic-type']}
+/>
+
+<LearningObjectives
+  items={[
+    'Ship apps usable with VoiceOver (iOS) and TalkBack (Android)',
+    'Choose the right accessibilityRole, Label, and Hint for every interactive element',
+    'Respect Dynamic Type / Font Scale without layout breaking',
+    'Manage focus order across screens and modals',
+    'Query components by accessibility role in tests — not by test IDs',
+  ]}
+/>
+
+<Prerequisites
+  items={[
+    { label: 'Core Components', href: '/docs/react-native-core/core-components', level: 'required' },
+    { label: 'Styling & Responsive Design', href: '/docs/react-native-core/styling-responsive', level: 'recommended' },
+  ]}
+/>
 
 ## Why accessibility is non-optional
 
@@ -352,6 +362,65 @@ Spend 15 minutes per release navigating your app with **VoiceOver** (iOS) and **
 - **Test with VoiceOver / TalkBack each release**; query by role in tests.
 </Callout>
 
+<KnowledgeCheck
+  questions={[
+    {
+      q: 'The correct a11y setup for a custom card that should behave like a button:',
+      options: [
+        'accessibilityRole="button", accessibilityLabel describing action, accessible={true} on the outer wrapper',
+        'onPress alone — VoiceOver infers everything',
+        'accessibilityLabel only',
+        'Wrapping each inner Text in accessible',
+      ],
+      answer: 0,
+      explain: 'Group the interactive semantics on the outer container with role + label so assistive tech announces one unit.',
+    },
+    {
+      q: 'Your layout breaks at Dynamic Type / Font Scale XL. The root cause is usually:',
+      options: [
+        'Wrong color contrast',
+        'Hardcoded font sizes and inflexible heights that don\'t reflow when text scales',
+        'Incorrect accessibilityRole',
+        'Missing testID',
+      ],
+      answer: 1,
+      explain: 'Use relative line heights, `maxFontSizeMultiplier` carefully, and never freeze container heights when text is scalable.',
+    },
+    {
+      q: 'In tests, you should prefer:',
+      options: [
+        'testID lookups',
+        'Queries by accessibilityRole/label (getByRole, getByLabelText) — what users and screen readers actually see',
+        'Snapshot tests',
+        'Style-based queries',
+      ],
+      answer: 1,
+      explain: 'Role-based queries double as regression checks on accessibility. testID should be a last resort.',
+    },
+  ]}
+/>
+
+<Lab
+  title="Audit and fix a11y on one screen"
+  duration="~45 min"
+  difficulty="Intermediate"
+  goal="Turn on VoiceOver (iOS) and TalkBack (Android); make one non-trivial screen (e.g., a product detail) fully usable with eyes closed."
+>
+
+1. Enable the screen reader.
+2. Navigate through all interactive elements with swipe-right.
+3. Record every ambiguous announcement.
+4. Fix: add labels, hints, group containers, update roles.
+5. Re-test. Done when every element announces a clear action.
+
+</Lab>
+
 ## Next steps
 
-→ Continue to [Debugging & DevTools](/docs/react-native-core/debugging-devtools) for the inspectors and profilers you'll use daily.
+<NextUp
+  items={[
+    { kind: 'prev', title: 'Platform APIs', href: '/docs/react-native-core/platform-apis', description: 'Linking, AppState, Clipboard.' },
+    { kind: 'next', title: 'Debugging & DevTools', href: '/docs/react-native-core/debugging-devtools', description: 'Inspect a11y tree alongside the render tree.' },
+    { kind: 'related', title: 'Module 10 — Unit Testing', href: '/docs/testing-qa/unit-testing', description: 'Query by role in tests.' },
+  ]}
+/>

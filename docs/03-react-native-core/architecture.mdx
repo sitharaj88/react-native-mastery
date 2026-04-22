@@ -13,24 +13,40 @@ import {
   Callout,
   ComparisonCard,
   FeatureGrid,
+  DocHeader,
+  LearningObjectives,
+  Prerequisites,
+  KnowledgeCheck,
+  Lab,
+  NextUp,
 } from '@site/src/components/Doc';
 
 # React Native Architecture
 
-<div className="module-info">
-  <div className="module-info-item">
-    <div className="label">Module</div>
-    <div className="value">3 of 13</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Duration</div>
-    <div className="value">1 Week</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Difficulty</div>
-    <div className="value">Intermediate</div>
-  </div>
-</div>
+<DocHeader
+  module="Module 03 — React Native Core"
+  duration="1 week"
+  readingTime="50 min"
+  difficulty="Intermediate"
+  tags={['jsi', 'fabric', 'turbo-modules', 'new-architecture']}
+/>
+
+<LearningObjectives
+  items={[
+    'Trace what happens from a tap on screen to a JS handler and back to a view update',
+    'Explain why the Bridge was a bottleneck and how JSI removes it',
+    'Differentiate Fabric, TurboModules, and Codegen — and when each matters',
+    'Identify which of your performance issues the New Architecture solves (and which it does not)',
+    'Decide when to enable the New Architecture on an existing app',
+  ]}
+/>
+
+<Prerequisites
+  items={[
+    { label: 'Setup & Environment', href: '/docs/react-native-core/setup-environment', level: 'required' },
+    { label: 'Module 02 — Advanced React', href: '/docs/react-fundamentals/advanced-react', level: 'recommended' },
+  ]}
+/>
 
 ## Overview
 
@@ -213,6 +229,64 @@ console.log('Hermes enabled:', isHermes());
 - **Expo Dev Build** is the pragmatic starting point for most teams.
 </Callout>
 
+<KnowledgeCheck
+  questions={[
+    {
+      q: 'Why was the old Bridge slow?',
+      options: [
+        'It ran on a single core',
+        'Every cross-thread call serialized to JSON and was asynchronous — overhead per call, latency per round-trip',
+        'It was written in Objective-C',
+        'It used TCP',
+      ],
+      answer: 1,
+      explain: 'Serialization + async batching made every JS↔native call expensive. JSI replaces it with direct C++ references.',
+    },
+    {
+      q: 'Fabric solves which class of problems?',
+      options: [
+        'Network latency',
+        'UI consistency and concurrent-rendering compatibility — it integrates React 18 features end-to-end',
+        'App binary size',
+        'Security vulnerabilities',
+      ],
+      answer: 1,
+      explain: 'Fabric is the new renderer: C++ shadow tree, commit phase, concurrent-compatible. It does not speed up your network code.',
+    },
+    {
+      q: 'When should you NOT rush to turn on the New Architecture?',
+      options: [
+        'When every critical third-party native module you use has not shipped TurboModule support yet',
+        'When your app uses animations',
+        'When targeting Android 14',
+        'Never — always enable it',
+      ],
+      answer: 0,
+      explain: 'If a core dependency has not migrated, you will hit breakage or perf regressions. Wait, or help upstream.',
+    },
+  ]}
+/>
+
+<Lab
+  title="Audit your app's readiness for the New Architecture"
+  duration="~60 min"
+  difficulty="Intermediate"
+  goal="On a real or sample RN app, identify which native modules block New Architecture adoption and produce a migration plan."
+>
+
+1. `npx react-native-community/cli doctor` — record warnings.
+2. List every native module in `package.json` → check each repo's changelog for "New Architecture" support.
+3. Run with `RCT_NEW_ARCH_ENABLED=1` in a branch. Note which screens break.
+4. Write a 1-page migration plan: blockers, workarounds, target date.
+
+</Lab>
+
 ## Next steps
 
-→ Continue to [Core Components](/docs/react-native-core/core-components)
+<NextUp
+  items={[
+    { kind: 'prev', title: 'Setup & Environment', href: '/docs/react-native-core/setup-environment', description: 'Where the runtime you are studying gets installed.' },
+    { kind: 'next', title: 'Core Components', href: '/docs/react-native-core/core-components', description: 'The primitives Fabric renders.' },
+    { kind: 'related', title: 'New Architecture Deep Dive', href: '/docs/advanced-topics/new-architecture', description: 'Ship it in production.' },
+  ]}
+/>

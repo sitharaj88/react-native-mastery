@@ -25,6 +25,7 @@ const config: Config = {
     hooks: {
       onBrokenMarkdownLinks: 'warn',
     },
+    mermaid: true,
   },
 
   i18n: {
@@ -52,6 +53,7 @@ const config: Config = {
   ],
 
   themes: [
+    '@docusaurus/theme-mermaid',
     [
       require.resolve('@easyops-cn/docusaurus-search-local'),
       {
@@ -73,7 +75,7 @@ const config: Config = {
   themeConfig: {
     image: 'img/social-card.png',
     metadata: [
-      {name: 'keywords', content: 'react native, mobile development, training, corporate, enterprise, iOS, Android, cross-platform'},
+      {name: 'keywords', content: 'react native, mobile development, training, corporate, enterprise, iOS, Android, cross-platform, Expo, TypeScript, Reanimated'},
       {name: 'twitter:card', content: 'summary_large_image'},
       {name: 'og:type', content: 'website'},
     ],
@@ -82,9 +84,13 @@ const config: Config = {
       disableSwitch: false,
       respectPrefersColorScheme: true,
     },
+    mermaid: {
+      theme: {light: 'neutral', dark: 'dark'},
+    },
     announcementBar: {
-      id: 'training_announcement',
-      content: '⚡ 13 Modules · 66+ Topics · 30 Weeks · Enterprise Curriculum — <a href="/react-native-training/docs/intro">Start Learning →</a>',
+      id: 'training_announcement_v2',
+      content:
+        '⚡ 13 Modules · 66+ Topics · 5 Capstone Projects · Interactive Labs — <a href="/react-native-training/docs/intro">Start Learning →</a>',
       backgroundColor: '#4F46E5',
       textColor: '#ffffff',
       isCloseable: true,
@@ -114,6 +120,16 @@ const config: Config = {
           position: 'left',
         },
         {
+          to: '/capstones',
+          label: 'Capstones',
+          position: 'left',
+        },
+        {
+          to: '/progress',
+          label: 'Progress',
+          position: 'left',
+        },
+        {
           href: 'https://pub-4bd5087c503a41ccafd70ad5588f3220.r2.dev/brochures/ReactNative_Development_Training_Sitharaj.pdf',
           label: 'Brochure',
           position: 'right',
@@ -134,8 +150,9 @@ const config: Config = {
       style: 'dark',
       links: [
         {
-          title: 'Training Modules',
+          title: 'Curriculum',
           items: [
+            {label: 'Start here', to: '/docs/intro'},
             {label: 'JavaScript & TypeScript', to: '/docs/javascript-typescript/es6-essentials'},
             {label: 'React Native Core', to: '/docs/react-native-core/architecture'},
             {label: 'State Management', to: '/docs/state-management/local-global-state'},
@@ -143,7 +160,7 @@ const config: Config = {
           ],
         },
         {
-          title: 'Advanced Topics',
+          title: 'Advanced',
           items: [
             {label: 'Architecture Guide', to: '/docs/architecture/overview'},
             {label: 'Design Patterns', to: '/docs/patterns/design-patterns'},
@@ -152,9 +169,18 @@ const config: Config = {
           ],
         },
         {
+          title: 'Hands-on',
+          items: [
+            {label: 'Capstone projects', to: '/capstones'},
+            {label: 'Your progress', to: '/progress'},
+            {label: 'Popular libraries', to: '/docs/ecosystem/popular-libraries'},
+            {label: 'Glossary', to: '/glossary'},
+          ],
+        },
+        {
           title: 'Resources',
           items: [
-            {label: 'Download Brochure', href: 'https://pub-4bd5087c503a41ccafd70ad5588f3220.r2.dev/brochures/ReactNative_Development_Training_Sitharaj.pdf'},
+            {label: 'Download brochure', href: 'https://pub-4bd5087c503a41ccafd70ad5588f3220.r2.dev/brochures/ReactNative_Development_Training_Sitharaj.pdf'},
             {label: 'Sitharaj.in', href: 'https://www.sitharaj.in'},
             {label: 'GitHub', href: 'https://github.com/sitharaj88'},
             {label: 'LinkedIn', href: 'https://linkedin.com/in/sitharaj08'},
@@ -163,13 +189,13 @@ const config: Config = {
         {
           title: 'Contact',
           items: [
-            {label: 'Email Training Inquiry', href: 'mailto:sitharaj.info@gmail.com'},
-            {label: 'View All Trainings', href: 'https://www.sitharaj.in/training'},
-            {label: 'Developer Tools', href: 'https://www.sitharaj.in/ai-tools'},
+            {label: 'Email inquiry', href: 'mailto:sitharaj.info@gmail.com'},
+            {label: 'All trainings', href: 'https://www.sitharaj.in/training'},
+            {label: 'Developer tools', href: 'https://www.sitharaj.in/ai-tools'},
           ],
         },
       ],
-      copyright: `© ${new Date().getFullYear()} Sitharaj Seenivasan. All rights reserved.`,
+      copyright: `© ${new Date().getFullYear()} Sitharaj Seenivasan · Built with Docusaurus. Tracking React Native 0.76+ · Expo SDK 53+`,
     },
     prism: {
       theme: prismThemes.github,

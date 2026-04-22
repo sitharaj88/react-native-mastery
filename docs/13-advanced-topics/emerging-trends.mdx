@@ -4,24 +4,34 @@ title: Emerging Trends
 description: Deep dive into where React Native is going - New Arch defaults, React Compiler, Skia UI, visionOS, RSC, on-device AI, and 2026 ecosystem shifts
 ---
 
-import {Callout, FeatureGrid, ComparisonCard} from '@site/src/components/Doc';
+import {Callout, FeatureGrid, ComparisonCard, DocHeader, LearningObjectives, Prerequisites, KnowledgeCheck, Lab, NextUp} from '@site/src/components/Doc';
 
 # Emerging Trends
 
-<div className="module-info">
-  <div className="module-info-item">
-    <div className="label">Module</div>
-    <div className="value">13 of 13</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Duration</div>
-    <div className="value">1 Day</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Difficulty</div>
-    <div className="value">Advanced</div>
-  </div>
-</div>
+<DocHeader
+  module="Module 13 — Advanced & Emerging"
+  duration="1 day"
+  readingTime="35 min"
+  difficulty="Advanced"
+  tags={['react-compiler', 'rsc', 'visionos', 'ai', 'future']}
+/>
+
+<LearningObjectives
+  items={[
+    'Know what React Compiler auto-memoization means for your codebase',
+    'Understand the state of RSC (React Server Components) in RN',
+    'Evaluate Skia UI kits (Expo DOM, Unistyles) vs current stacks',
+    'See where visionOS + universal targets fit in 2026',
+    'Plan for on-device AI and its system-integration opportunities',
+  ]}
+/>
+
+<Prerequisites
+  items={[
+    { label: 'Module 02 — Advanced React', href: '/docs/react-fundamentals/advanced-react', level: 'required' },
+    { label: 'New Architecture', href: '/docs/advanced-topics/new-architecture', level: 'recommended' },
+  ]}
+/>
 
 ## The shifts that matter in 2026
 
@@ -314,6 +324,67 @@ The "boring" stack lets you ship features. The novelty stack lets you give confe
 - **Maestro** is the new E2E default for many teams.
 </Callout>
 
+<KnowledgeCheck
+  questions={[
+    {
+      q: 'The React Compiler\'s practical effect on your code is…',
+      options: [
+        'Hand-written useMemo/useCallback become mostly unnecessary — the compiler auto-memoizes',
+        'Types are generated at compile time',
+        'It replaces Metro',
+        'It runs on the UI thread',
+      ],
+      answer: 0,
+      explain: 'The compiler emits memoization where safe. You keep writing idiomatic React and ship performance by default.',
+    },
+    {
+      q: 'RSC in RN today is…',
+      options: [
+        'Experimental — watch the space; production adoption is early',
+        'Stable and recommended',
+        'Only on web',
+        'Replaced by Expo Router',
+      ],
+      answer: 0,
+      explain: 'Meta and Expo are both investing; the story is evolving. Trials are appropriate, full bets are premature.',
+    },
+    {
+      q: 'On-device AI (LLMs on phone) is valuable when…',
+      options: [
+        'Latency, privacy, or offline use rule out the cloud — embeddings, summaries, dictation',
+        'You need GPT-4',
+        'You must have low-spec phones',
+        'Never useful',
+      ],
+      answer: 0,
+      explain: 'Small models run on-device for privacy-sensitive and low-latency work. Cloud still wins for quality-critical tasks.',
+    },
+  ]}
+/>
+
+<Lab
+  title="Pick one trend and experiment"
+  duration="~2 hours"
+  difficulty="Advanced"
+  goal="Spike one emerging trend in a throwaway branch. Return with a yes/no for adoption next sprint."
+>
+
+Options:
+- Enable the React Compiler; measure render counts.
+- Try Unistyles 3 for theming.
+- Run an on-device model via `react-native-ai` and prototype summarization.
+- Boot an RSC demo.
+
+Write up: what worked, what broke, what it costs your team.
+
+</Lab>
+
 ## Next steps
 
-→ Return to [Architecture — Clean Architecture](/docs/architecture/clean-architecture) and audit your current app against these trends. Pick one to adopt next sprint.
+<NextUp
+  items={[
+    { kind: 'prev', title: 'React Native Web', href: '/docs/advanced-topics/react-native-web', description: 'The web side of universal.' },
+    { kind: 'next', title: 'Capstone projects', href: '/capstones', description: 'Cement what you\'ve learned.' },
+    { kind: 'related', title: 'Architecture — Clean Architecture', href: '/docs/architecture/clean-architecture', description: 'Structure that absorbs change.' },
+  ]}
+/>

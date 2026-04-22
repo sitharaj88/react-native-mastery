@@ -4,24 +4,34 @@ title: Platform APIs
 description: Deep dive into Platform module, Linking, AppState, Dimensions, Clipboard, and the JS-side surfaces of native capabilities
 ---
 
-import {Callout, FeatureGrid, ComparisonCard} from '@site/src/components/Doc';
+import {Callout, FeatureGrid, ComparisonCard, DocHeader, LearningObjectives, Prerequisites, KnowledgeCheck, Lab, NextUp} from '@site/src/components/Doc';
 
 # Platform APIs
 
-<div className="module-info">
-  <div className="module-info-item">
-    <div className="label">Module</div>
-    <div className="value">3 of 13</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Duration</div>
-    <div className="value">2 Days</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Difficulty</div>
-    <div className="value">Intermediate</div>
-  </div>
-</div>
+<DocHeader
+  module="Module 03 — React Native Core"
+  duration="2 days"
+  readingTime="35 min"
+  difficulty="Intermediate"
+  tags={['platform', 'linking', 'appstate', 'clipboard', 'deep-links']}
+/>
+
+<LearningObjectives
+  items={[
+    'Branch behavior by platform without littering code with Platform.OS checks',
+    'Handle deep links — universal links, custom schemes, app-links',
+    'React to AppState transitions safely (background, inactive, active)',
+    'Use Dimensions and useWindowDimensions without re-rendering on every tilt',
+    'Work with Clipboard, locale, and other cross-cutting APIs',
+  ]}
+/>
+
+<Prerequisites
+  items={[
+    { label: 'Core Components', href: '/docs/react-native-core/core-components', level: 'required' },
+    { label: 'Module 04 — Navigation', href: '/docs/navigation-routing/react-navigation', level: 'recommended' },
+  ]}
+/>
 
 ## The JS surfaces of the OS
 
@@ -344,6 +354,65 @@ Combine with i18next or LinguiJS for actual translations (covered in [Internatio
 - **`expo-localization`** for locale/timezone/RTL detection.
 </Callout>
 
+<KnowledgeCheck
+  questions={[
+    {
+      q: 'Platform.select vs if-else on Platform.OS:',
+      options: [
+        'Platform.select is typesafe and tree-shakable; prefer it for value-level branching',
+        'They are identical',
+        'if-else is faster',
+        'Only if-else supports fallbacks',
+      ],
+      answer: 0,
+      explain: 'Platform.select is the idiomatic way to produce platform-specific values in a single expression; it also plays nicely with TypeScript.',
+    },
+    {
+      q: 'A universal link opened while the app is backgrounded delivers via…',
+      options: [
+        'Linking.addEventListener("url")',
+        'A fresh Linking.getInitialURL() call only',
+        'AppState change events',
+        'Push notification handler',
+      ],
+      answer: 0,
+      explain: 'The URL event fires. getInitialURL() is for the cold-start case where the app launched from the link.',
+    },
+    {
+      q: 'Using Dimensions.get() at render time causes bugs because…',
+      options: [
+        'It throws on Android',
+        'It returns the size at that moment — it does not refresh on rotation; use useWindowDimensions instead',
+        'It is deprecated',
+        'It is async',
+      ],
+      answer: 1,
+      explain: 'Dimensions.get() is a snapshot. useWindowDimensions subscribes to changes, rerendering on rotation.',
+    },
+  ]}
+/>
+
+<Lab
+  title="Wire deep links end-to-end"
+  duration="~45 min"
+  difficulty="Intermediate"
+  goal="From a tap on `yourapp://product/42` in an email, land the user on the product screen — whether the app is cold, backgrounded, or foregrounded."
+>
+
+1. Configure the URL scheme + universal link in app.config.ts.
+2. Register deep link config in your navigator.
+3. Handle cold-start via `Linking.getInitialURL()`.
+4. Handle live delivery via `Linking.addEventListener('url', ...)`.
+5. Test: both iOS and Android, both cold and hot.
+
+</Lab>
+
 ## Next steps
 
-→ Continue to [Accessibility](/docs/react-native-core/accessibility) — every API above has accessibility implications.
+<NextUp
+  items={[
+    { kind: 'prev', title: 'Forms & Validation', href: '/docs/react-native-core/forms-validation', description: 'Forms that benefit from these APIs.' },
+    { kind: 'next', title: 'Debugging & DevTools', href: '/docs/react-native-core/debugging-devtools', description: 'Inspecting deep links and AppState in action.' },
+    { kind: 'related', title: 'Accessibility', href: '/docs/react-native-core/accessibility', description: 'Every API has a11y implications.' },
+  ]}
+/>

@@ -4,24 +4,34 @@ title: Debugging & DevTools
 description: Deep dive into React Native DevTools, Hermes profiler, Flipper, Reactotron, and the inspectors that solve real bugs
 ---
 
-import {Callout, FeatureGrid, ComparisonCard} from '@site/src/components/Doc';
+import {Callout, FeatureGrid, ComparisonCard, DocHeader, LearningObjectives, Prerequisites, KnowledgeCheck, Lab, NextUp} from '@site/src/components/Doc';
 
 # Debugging & DevTools
 
-<div className="module-info">
-  <div className="module-info-item">
-    <div className="label">Module</div>
-    <div className="value">3 of 13</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Duration</div>
-    <div className="value">2 Days</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Difficulty</div>
-    <div className="value">Intermediate</div>
-  </div>
-</div>
+<DocHeader
+  module="Module 03 — React Native Core"
+  duration="2 days"
+  readingTime="35 min"
+  difficulty="Intermediate"
+  tags={['devtools', 'hermes', 'flipper', 'profiler']}
+/>
+
+<LearningObjectives
+  items={[
+    'Use the new React Native DevTools (Chrome DevTools UI, built into the CLI)',
+    'Profile JS performance with the Hermes sampling profiler',
+    'Inspect network traffic without running a proxy',
+    'Turn a vague "it is slow" bug into a flamegraph and a root cause',
+    'Build a logging convention that survives the move to production',
+  ]}
+/>
+
+<Prerequisites
+  items={[
+    { label: 'Setup & Environment', href: '/docs/react-native-core/setup-environment', level: 'required' },
+    { label: 'Lists & Input (for perf context)', href: '/docs/react-native-core/lists-and-input', level: 'recommended' },
+  ]}
+/>
 
 ## The tools that turn guessing into knowing
 
@@ -326,6 +336,65 @@ Most bugs surrender by step 4.
 - **A logging convention** (`module.action` keys, `__DEV__` guards) keeps logs useful.
 </Callout>
 
+<KnowledgeCheck
+  questions={[
+    {
+      q: 'The officially supported modern debugger for RN is…',
+      options: [
+        'Flipper',
+        'React Native DevTools (Chrome DevTools-based, built into the CLI since 0.76)',
+        'Reactotron only',
+        'Safari Web Inspector',
+      ],
+      answer: 1,
+      explain: 'Flipper has been deprecated for new RN projects. RN DevTools is the default, with Hermes debugging and networking inspection built in.',
+    },
+    {
+      q: 'You\'re debugging a janky screen. The single most useful recording is:',
+      options: [
+        'A video screen recording',
+        'A Hermes sampling profile showing where JS spent its time',
+        'A network HAR file',
+        'console.time / console.timeEnd logs',
+      ],
+      answer: 1,
+      explain: 'Flamegraphs pinpoint the hot function. The others are helpful but do not isolate the bottleneck.',
+    },
+    {
+      q: 'A production-friendly logging convention includes:',
+      options: [
+        'Remove all logs in production',
+        'Namespaced keys (e.g., chat.message.send), __DEV__ guards, and structured payloads — pipe via Sentry or a similar sink',
+        'console.log everywhere',
+        'Only error-level logs',
+      ],
+      answer: 1,
+      explain: 'Structured logs with namespaces and levels stay searchable in Sentry / Datadog without drowning production noise.',
+    },
+  ]}
+/>
+
+<Lab
+  title="Solve a real jank bug"
+  duration="~45 min"
+  difficulty="Intermediate"
+  goal="Given a screen that hitches when scrolling, produce a Hermes profile and a concrete diagnosis."
+>
+
+1. Start the profiler in RN DevTools.
+2. Perform the slow action.
+3. Stop, open the flamegraph.
+4. Identify the top-3 self-time functions.
+5. Write a 3-sentence diagnosis: what was slow, why, how you\'ll fix.
+
+</Lab>
+
 ## Next steps
 
-→ Continue to [Performance — React Performance](/docs/performance/react-performance) for the patterns that prevent bugs you'd otherwise need to debug.
+<NextUp
+  items={[
+    { kind: 'prev', title: 'Platform APIs', href: '/docs/react-native-core/platform-apis', description: 'What you were debugging.' },
+    { kind: 'next', title: 'Accessibility', href: '/docs/react-native-core/accessibility', description: 'Inspect a11y tree too, not just render.' },
+    { kind: 'related', title: 'Module 11 — React Performance', href: '/docs/performance/react-performance', description: 'Patterns that prevent bugs before debugging.' },
+  ]}
+/>

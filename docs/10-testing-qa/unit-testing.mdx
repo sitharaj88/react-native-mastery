@@ -4,24 +4,34 @@ title: Unit & E2E Testing
 description: Jest, React Native Testing Library, Detox, and Maestro E2E testing
 ---
 
-import {Diagram, Callout} from '@site/src/components/Doc';
+import {Diagram, Callout, DocHeader, LearningObjectives, Prerequisites, KnowledgeCheck, Lab, NextUp} from '@site/src/components/Doc';
 
 # Testing
 
-<div className="module-info">
-  <div className="module-info-item">
-    <div className="label">Module</div>
-    <div className="value">10 of 13</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Duration</div>
-    <div className="value">1 Week</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Difficulty</div>
-    <div className="value">Intermediate</div>
-  </div>
-</div>
+<DocHeader
+  module="Module 10 — Testing & QA"
+  duration="1 week"
+  readingTime="50 min"
+  difficulty="Intermediate"
+  tags={['jest', 'rntl', 'detox', 'maestro', 'pyramid']}
+/>
+
+<LearningObjectives
+  items={[
+    'Write Jest unit tests that fail fast and clearly when behavior drifts',
+    'Use React Native Testing Library the way the author intended: query by role',
+    'Pick Maestro or Detox for E2E based on team and app constraints',
+    'Mock the network and navigation without over-mocking internals',
+    'Ship CI tests that run in <5 minutes and gate merges',
+  ]}
+/>
+
+<Prerequisites
+  items={[
+    { label: 'Module 03 — Core Components', href: '/docs/react-native-core/core-components', level: 'required' },
+    { label: 'Module 03 — Accessibility', href: '/docs/react-native-core/accessibility', level: 'recommended' },
+  ]}
+/>
 
 ## Testing Pyramid
 
@@ -247,6 +257,64 @@ appId: com.myapp
 - Follow the testing pyramid: many unit → some integration → few E2E
 :::
 
-## Next Steps
+<KnowledgeCheck
+  questions={[
+    {
+      q: 'The testing pyramid says…',
+      options: [
+        'Many fast unit tests, fewer integration tests, very few E2E tests',
+        'Only E2E tests',
+        'Balanced 1:1:1',
+        'Snapshot tests only',
+      ],
+      answer: 0,
+      explain: 'Unit tests are cheap and fast; E2E tests are expensive and slow. Invert the pyramid and your CI collapses.',
+    },
+    {
+      q: 'Query your components by…',
+      options: [
+        'testID',
+        'Role/label — so tests double as accessibility checks and don\'t break on refactor',
+        'xpath',
+        'CSS selectors',
+      ],
+      answer: 1,
+      explain: '`getByRole("button", {name: "Submit"})` reads like a user and survives most refactors.',
+    },
+    {
+      q: 'Maestro vs Detox — quick rule:',
+      options: [
+        'Maestro for YAML-driven smoke tests and simple flows; Detox when you need gray-box access and per-platform native hooks',
+        'Detox is faster',
+        'Maestro is iOS-only',
+        'They are identical',
+      ],
+      answer: 0,
+      explain: 'Maestro\'s simplicity wins for most suites. Detox earns its weight when you need deeper control.',
+    },
+  ]}
+/>
 
-→ Continue to [Quality Tooling](/docs/testing-qa/quality-tooling)
+<Lab
+  title="Write 3 tests on a real component"
+  duration="~60 min"
+  difficulty="Intermediate"
+  goal="Pick a button/form/list from your app and write: 1 unit, 1 integration, 1 Maestro E2E. All must pass in CI."
+>
+
+1. Unit: test a helper or reducer.
+2. Integration: render the component in RNTL, query by role, fire an event.
+3. E2E: Maestro YAML that opens the app, navigates, asserts.
+4. Wire all three in GitHub Actions; merges blocked if any fail.
+
+</Lab>
+
+## Next steps
+
+<NextUp
+  items={[
+    { kind: 'prev', title: 'Module 09 — i18n', href: '/docs/native-modules/internationalization', description: 'i18n-rendered trees need tests too.' },
+    { kind: 'next', title: 'Quality Tooling', href: '/docs/testing-qa/quality-tooling', description: 'Lint, format, type-check, pre-commit.' },
+    { kind: 'related', title: 'Module 12 — CI/CD', href: '/docs/publishing-deployment/cicd-pipelines', description: 'Run tests automatically.' },
+  ]}
+/>

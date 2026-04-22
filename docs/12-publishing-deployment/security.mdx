@@ -4,24 +4,34 @@ title: Security
 description: Deep dive into mobile security - secret storage, network hardening, anti-tampering, OWASP MASVS, and the threats unique to mobile
 ---
 
-import {Callout, FeatureGrid, ComparisonCard} from '@site/src/components/Doc';
+import {Callout, FeatureGrid, ComparisonCard, DocHeader, LearningObjectives, Prerequisites, KnowledgeCheck, Lab, NextUp} from '@site/src/components/Doc';
 
 # Security
 
-<div className="module-info">
-  <div className="module-info-item">
-    <div className="label">Module</div>
-    <div className="value">12 of 13</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Duration</div>
-    <div className="value">4 Days</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Difficulty</div>
-    <div className="value">Advanced</div>
-  </div>
-</div>
+<DocHeader
+  module="Module 12 — Publishing & Deployment"
+  duration="4 days"
+  readingTime="50 min"
+  difficulty="Advanced"
+  tags={['security', 'owasp-masvs', 'cert-pinning', 'tamper', 'secrets']}
+/>
+
+<LearningObjectives
+  items={[
+    'Store secrets correctly — Keychain/Keystore, never in source or env bundles',
+    'Pin certificates and know when pinning is more risk than reward',
+    'Detect tampered binaries with App Check / Play Integrity',
+    'Follow OWASP MASVS baselines systematically',
+    'Harden against common mobile attack surfaces: deep links, clipboard, screenshots',
+  ]}
+/>
+
+<Prerequisites
+  items={[
+    { label: 'Module 07 — Authentication', href: '/docs/firebase-backend/authentication', level: 'required' },
+    { label: 'Module 05 — Persistence', href: '/docs/state-management/persistence', level: 'required' },
+  ]}
+/>
 
 ## Why mobile security is different
 
@@ -334,6 +344,63 @@ Beyond the prompt: **declare every data type** in the App Privacy / Data Safety 
 - **OWASP MASVS** is the standard — pick your tier, audit against the checklist.
 </Callout>
 
+<KnowledgeCheck
+  questions={[
+    {
+      q: 'Any string put in your RN app bundle is…',
+      options: [
+        'Private',
+        'Effectively public — decompile the APK/IPA and it\'s there. Secrets belong on the server',
+        'Obfuscated',
+        'Hashed',
+      ],
+      answer: 1,
+      explain: 'Bundle strings extract trivially. API keys, tokens, feature flags — treat them as public.',
+    },
+    {
+      q: 'Certificate pinning is risky because…',
+      options: [
+        'It slows requests',
+        'A rotated cert without an app update locks everyone out — always pin multiple certs with a fallback',
+        'It breaks HTTPS',
+        'Android does not support it',
+      ],
+      answer: 1,
+      explain: 'The #1 pinning failure is one cert rotation + zero-day of bricked users. Plan for rotation.',
+    },
+    {
+      q: 'Android Play Integrity / iOS App Attest answer the question:',
+      options: [
+        'Is the user who they say they are?',
+        'Is this request coming from an unmodified instance of my app on a genuine device?',
+        'Is the app on the latest version?',
+        'Is the user rate-limited?',
+      ],
+      answer: 1,
+      explain: 'Attestation proves the binary + device identity. Not user identity — that is auth\'s job.',
+    },
+  ]}
+/>
+
+<Lab
+  title="MASVS baseline audit"
+  duration="~75 min"
+  difficulty="Advanced"
+  goal="Run the OWASP MASVS L1 checklist against your app; file issues for each gap, then fix the top 3."
+>
+
+1. Walk through MASVS L1 (the MAS Testing Guide).
+2. Note any violation: secret storage, network, auth, binary protections.
+3. Prioritize by blast radius; fix the top 3 (usually secrets + pinning + logging).
+
+</Lab>
+
 ## Next steps
 
-→ Continue to [Operations](/docs/publishing-deployment/operations) for monitoring and incident response, or revisit [Authentication](/docs/firebase-backend/authentication) for the auth implementation patterns.
+<NextUp
+  items={[
+    { kind: 'prev', title: 'App Publishing', href: '/docs/publishing-deployment/app-publishing', description: 'You built it; now harden it.' },
+    { kind: 'next', title: 'Operations', href: '/docs/publishing-deployment/operations', description: 'Monitor for security incidents.' },
+    { kind: 'related', title: 'Authentication', href: '/docs/firebase-backend/authentication', description: 'Secure auth goes hand in hand.' },
+  ]}
+/>

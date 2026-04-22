@@ -4,9 +4,19 @@ title: Welcome
 slug: /intro
 ---
 
-import {FeatureGrid, LibraryGrid, Callout} from '@site/src/components/Doc';
+import {FeatureGrid, LibraryGrid, Callout, DocHeader, LearningObjectives, ProgressBar, NextUp} from '@site/src/components/Doc';
 
 # React Native Development — Complete Guide
+
+<DocHeader
+  module="Welcome"
+  duration="30 Weeks · 110h"
+  readingTime="8 min"
+  difficulty="Beginner"
+  tags={['curriculum', 'overview', 'corporate', 'production']}
+/>
+
+<ProgressBar label="Overall curriculum progress" />
 
 <div className="module-info">
   <div className="module-info-item">
@@ -30,6 +40,17 @@ import {FeatureGrid, LibraryGrid, Callout} from '@site/src/components/Doc';
     <div className="value">Beginner → Advanced</div>
   </div>
 </div>
+
+<LearningObjectives
+  title="Why this curriculum exists"
+  items={[
+    'Take you from JavaScript fundamentals to shipping production React Native apps',
+    'Teach *why* decisions work — not just *how* to write the code',
+    'Cover the entire modern stack: Expo, Reanimated, TanStack Query, MMKV, Sentry',
+    'Anchor every module in a real, shippable scenario — not toy examples',
+    'Give you 5 capstone projects so your portfolio proves the skills',
+  ]}
+/>
 
 ## About This Program
 
@@ -133,6 +154,20 @@ The [Popular Libraries](/docs/ecosystem/popular-libraries) page has 70+ hand-pic
 
 ---
 
+## How to use this site
+
+Each topic in every module follows the same structure so you always know what you're getting:
+
+1. **DocHeader** — duration, difficulty, reading time, and a "Mark as complete" button that feeds [your progress dashboard](/progress).
+2. **What you'll learn** — 4–6 concrete outcomes before the content starts.
+3. **Prerequisites** — what you should have read first, clearly labeled required/recommended.
+4. **The content** — deep explanations with code, diagrams, comparisons.
+5. **Knowledge check** — a short quiz to confirm you got the point.
+6. **Hands-on lab** — a concrete build exercise tied to the topic.
+7. **Next up** — suggested paths forward.
+
+Pair the curriculum with the five [capstone projects](/capstones) — they're how the theory becomes portfolio.
+
 ## Get Started
 
 Ready to begin? Start with **[Module 1: JavaScript & TypeScript Foundation](/docs/javascript-typescript/es6-essentials)** or explore the [Architecture Guide](/docs/architecture/overview) and [Design Patterns](/docs/patterns/design-patterns).
@@ -140,6 +175,14 @@ Ready to begin? Start with **[Module 1: JavaScript & TypeScript Foundation](/doc
 :::tip Download Brochure
 Get the complete training brochure with detailed curriculum: [Download PDF](https://pub-4bd5087c503a41ccafd70ad5588f3220.r2.dev/brochures/ReactNative_Development_Training_Sitharaj.pdf)
 :::
+
+<NextUp
+  items={[
+    { kind: 'next', title: 'Module 01 — JavaScript & TypeScript', href: '/docs/javascript-typescript/es6-essentials', description: 'Modern ES features and the TS patterns you\'ll live in.' },
+    { kind: 'related', title: 'Capstone projects', href: '/capstones', description: 'Five portfolio-grade builds with step-by-step guides.' },
+    { kind: 'related', title: 'Glossary', href: '/glossary', description: 'Every acronym in RN, plainly explained.' },
+  ]}
+/>
 
 ---
 

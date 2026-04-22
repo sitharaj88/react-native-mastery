@@ -4,24 +4,34 @@ title: TypeScript Fundamentals
 description: Deep dive into TypeScript - types, inference, narrowing, generics, and the patterns that make production code safer
 ---
 
-import {Callout, FeatureGrid, ComparisonCard} from '@site/src/components/Doc';
+import {Callout, FeatureGrid, ComparisonCard, DocHeader, LearningObjectives, Prerequisites, KnowledgeCheck, Lab, NextUp} from '@site/src/components/Doc';
 
 # TypeScript Fundamentals
 
-<div className="module-info">
-  <div className="module-info-item">
-    <div className="label">Module</div>
-    <div className="value">1 of 13</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Duration</div>
-    <div className="value">3 Days</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Difficulty</div>
-    <div className="value">Intermediate</div>
-  </div>
-</div>
+<DocHeader
+  module="Module 01 — JavaScript & TypeScript"
+  duration="3 days"
+  readingTime="45 min"
+  difficulty="Intermediate"
+  tags={['typescript', 'types', 'generics', 'narrowing']}
+/>
+
+<LearningObjectives
+  items={[
+    'Lean on inference — annotate signatures only, not every variable',
+    'Model state with discriminated unions and narrow safely',
+    'Write generic functions that preserve types through transformations',
+    'Use utility types (Pick, Omit, Partial, ReturnType) to derive types from types',
+    'Configure strict mode + noUncheckedIndexedAccess for production safety',
+  ]}
+/>
+
+<Prerequisites
+  items={[
+    { label: 'ES6+ Essentials', href: '/docs/javascript-typescript/es6-essentials', level: 'required' },
+    { label: 'Advanced JavaScript (closures, this)', href: '/docs/javascript-typescript/advanced-javascript', level: 'required' },
+  ]}
+/>
 
 ## Why TypeScript is the React Native default
 
@@ -352,6 +362,64 @@ This level of strictness will reject more code; it also rejects more bugs.
 - **strict mode + noUncheckedIndexedAccess** is the production baseline.
 </Callout>
 
+<KnowledgeCheck
+  questions={[
+    {
+      q: 'What does a discriminated union buy you over a plain object type?',
+      options: [
+        'Better runtime performance',
+        'Exhaustive narrowing via a shared tag field so each branch gets the exact shape',
+        'Smaller bundle size',
+        'Nothing — they are equivalent',
+      ],
+      answer: 1,
+      explain: 'The tag lets TypeScript narrow to one variant per branch, and `never` in the default case catches missing cases at compile time.',
+    },
+    {
+      q: 'When should you reach for `unknown` instead of `any`?',
+      options: [
+        'Never — `any` is simpler',
+        'Always at data boundaries (fetch, JSON.parse) where you need to validate before trusting',
+        'Only in tests',
+        'Only for third-party modules without types',
+      ],
+      answer: 1,
+      explain: '`unknown` forces you to narrow before use. `any` silently disables type checking — a sinkhole for bugs.',
+    },
+    {
+      q: 'Why turn on `noUncheckedIndexedAccess` in production?',
+      options: [
+        'It is required by strict mode',
+        'It forces you to handle the fact that `arr[i]` can be undefined, matching runtime reality',
+        'It speeds up compilation',
+        'It is required by Expo',
+      ],
+      answer: 1,
+      explain: 'Without it, `arr[0].name` is typed as non-null even when the array is empty. The flag surfaces that mismatch at compile time.',
+    },
+  ]}
+/>
+
+<Lab
+  title="Model a discriminated Request state"
+  duration="~40 min"
+  difficulty="Intermediate"
+  goal="Type a reducer whose state is idle | loading | success | error, with exhaustive narrowing in the render path."
+>
+
+1. Define `type RequestState<T> = {kind: 'idle'} | {kind: 'loading'} | {kind: 'success'; data: T} | {kind: 'error'; message: string}`.
+2. Write a reducer that transitions between states based on 4 actions.
+3. In a render function, switch on `state.kind` and return different JSX for each — including a `never` exhaustiveness check in the default.
+4. Intentionally add a 5th variant and confirm the compiler points at the default arm.
+
+</Lab>
+
 ## Next steps
 
-→ Continue to [TypeScript with React](/docs/javascript-typescript/typescript-react) for component props, hooks, and event types.
+<NextUp
+  items={[
+    { kind: 'prev', title: 'Advanced JavaScript', href: '/docs/javascript-typescript/advanced-javascript', description: 'Runtime mechanics beneath types.' },
+    { kind: 'next', title: 'TypeScript with React', href: '/docs/javascript-typescript/typescript-react', description: 'Typed components, hooks, events, and refs.' },
+    { kind: 'related', title: 'Architecture Guide', href: '/docs/architecture/overview', description: 'See types applied across a layered app.' },
+  ]}
+/>

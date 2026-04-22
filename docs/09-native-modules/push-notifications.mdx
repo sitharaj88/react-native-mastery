@@ -5,24 +5,34 @@ sidebar_position: 4
 description: FCM, APNs, and expo-notifications setup with foreground/background handling, rich notifications, and channels
 ---
 
-import {Diagram, Callout} from '@site/src/components/Doc';
+import {Diagram, Callout, DocHeader, LearningObjectives, Prerequisites, KnowledgeCheck, Lab, NextUp} from '@site/src/components/Doc';
 
 # Push Notifications
 
-<div className="module-info">
-  <div className="module-info-item">
-    <div className="label">Duration</div>
-    <div className="value">4 Hours</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Level</div>
-    <div className="value">Advanced</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Prerequisites</div>
-    <div className="value">Native Modules, Firebase</div>
-  </div>
-</div>
+<DocHeader
+  module="Module 09 — Native Modules"
+  duration="4 hours"
+  readingTime="30 min"
+  difficulty="Advanced"
+  tags={['push', 'fcm', 'apns', 'expo-notifications']}
+/>
+
+<LearningObjectives
+  items={[
+    'Understand the FCM / APNs pipeline end-to-end',
+    'Register for notifications on iOS and Android correctly',
+    'Handle foreground, background, and quit-state deliveries',
+    'Deep-link from a notification tap with data payloads',
+    'Build rich notifications (images, actions, channels)',
+  ]}
+/>
+
+<Prerequisites
+  items={[
+    { label: 'Native Integration', href: '/docs/native-modules/native-integration', level: 'required' },
+    { label: 'Module 07 — Firebase Authentication', href: '/docs/firebase-backend/authentication', level: 'required' },
+  ]}
+/>
 
 ## Architecture Overview
 
@@ -443,7 +453,64 @@ async function sendPushNotification(
 }
 ```
 
-## Next Steps
+<KnowledgeCheck
+  questions={[
+    {
+      q: 'On Android, a notification-only FCM payload tapped from quit state does what?',
+      options: [
+        'Delivers to your handler with data',
+        'Opens the default launcher activity; your tap handler never runs — always use a data payload',
+        'Stores the payload for later',
+        'Crashes',
+      ],
+      answer: 1,
+      explain: 'That\'s the #1 Android push gotcha. Always put routing info in data so your handler gets it.',
+    },
+    {
+      q: 'iOS requires which capability for rich notifications with images?',
+      options: [
+        'Push Notifications capability + a Notification Service Extension that downloads the image before presentation',
+        'Push Notifications capability alone',
+        'Background fetch only',
+        'No extra config',
+      ],
+      answer: 0,
+      explain: 'Images must be downloaded by the Notification Service Extension within its 30-second window.',
+    },
+    {
+      q: 'Best practice for push token storage:',
+      options: [
+        'Embed the token in JWT',
+        'Send it to your backend on login, re-send on refresh, remove on logout',
+        'Never send it to the server',
+        'Store it plaintext in localStorage',
+      ],
+      answer: 1,
+      explain: 'Tokens rotate; your backend needs the current one. Clean up on logout to avoid notifying ex-users.',
+    },
+  ]}
+/>
 
-- [Internationalization](/docs/native-modules/internationalization) — localizing notification content
-- [Security](/docs/publishing-deployment/security) — securing push token transmission
+<Lab
+  title="Deep-link from push to a thread"
+  duration="~60 min"
+  difficulty="Advanced"
+  goal="Wire an FCM push with { threadId } → app opens directly on that thread from quit, background, and foreground states."
+>
+
+1. Register for notifications on login.
+2. Send a test push with `{ data: { threadId: 'xyz' } }`.
+3. On tap: parse data, call navigator to deep-link.
+4. Verify on all three app states on both platforms.
+
+</Lab>
+
+## Next steps
+
+<NextUp
+  items={[
+    { kind: 'prev', title: 'Platform Features', href: '/docs/native-modules/platform-features', description: 'Widgets and app intents.' },
+    { kind: 'next', title: 'Internationalization', href: '/docs/native-modules/internationalization', description: 'Localize notification content.' },
+    { kind: 'related', title: 'Capstone — Chat App', href: '/capstones/chat-app', description: 'Push used end-to-end.' },
+  ]}
+/>

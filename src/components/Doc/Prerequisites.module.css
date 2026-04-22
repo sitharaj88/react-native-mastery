@@ -1,0 +1,108 @@
+.box {
+  margin: 0 0 2rem;
+  padding: 1.25rem 1.5rem;
+  background: var(--surface-secondary, #F8FAFC);
+  border: 1px solid var(--border-default, #E2E8F0);
+  border-radius: var(--radius-md, 12px);
+}
+
+[data-theme='dark'] .box {
+  background: rgba(30, 41, 59, 0.5);
+  border-color: rgba(148, 163, 184, 0.14);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin-bottom: 0.75rem;
+}
+
+.icon {
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.title {
+  margin: 0;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-secondary, #475569);
+  border: none;
+  padding: 0;
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.item {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  font-size: 0.92rem;
+  line-height: 1.5;
+}
+
+.badge {
+  flex-shrink: 0;
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  min-width: 88px;
+  text-align: center;
+}
+
+.levelRequired {
+  background: rgba(239,68,68,0.08);
+  color: #DC2626;
+  border: 1px solid rgba(239,68,68,0.2);
+}
+[data-theme='dark'] .levelRequired {
+  background: rgba(239,68,68,0.15);
+  color: #FCA5A5;
+  border-color: rgba(239,68,68,0.35);
+}
+
+.levelRecommended {
+  background: rgba(245,158,11,0.08);
+  color: #B45309;
+  border: 1px solid rgba(245,158,11,0.2);
+}
+[data-theme='dark'] .levelRecommended {
+  background: rgba(245,158,11,0.15);
+  color: #FCD34D;
+  border-color: rgba(245,158,11,0.35);
+}
+
+.levelOptional {
+  background: rgba(16,185,129,0.08);
+  color: #047857;
+  border: 1px solid rgba(16,185,129,0.2);
+}
+[data-theme='dark'] .levelOptional {
+  background: rgba(16,185,129,0.15);
+  color: #6EE7B7;
+  border-color: rgba(16,185,129,0.35);
+}
+
+.link {
+  color: var(--ifm-color-primary);
+  text-decoration: none;
+  border-bottom: 1px dashed rgba(79,70,229,0.4);
+}
+
+.link:hover {
+  color: var(--ifm-color-primary-dark);
+  border-bottom-style: solid;
+}

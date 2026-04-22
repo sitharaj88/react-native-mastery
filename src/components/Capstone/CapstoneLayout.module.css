@@ -1,0 +1,214 @@
+.page {
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 1rem 2rem 4rem;
+}
+
+.breadcrumb {
+  padding: 1.25rem 0 0.25rem;
+  font-size: 0.85rem;
+}
+
+.breadcrumb a {
+  color: var(--text-secondary);
+  text-decoration: none;
+}
+
+.breadcrumb a:hover {
+  color: var(--ifm-color-primary);
+  text-decoration: none;
+}
+
+.hero {
+  display: flex;
+  gap: 1.5rem;
+  align-items: center;
+  padding: 2.25rem 2rem;
+  margin: 1.5rem 0 2rem;
+  background: linear-gradient(135deg, rgba(79, 70, 229, 0.05), rgba(6, 182, 212, 0.05));
+  border: 1px solid rgba(79, 70, 229, 0.15);
+  border-radius: 18px;
+}
+
+[data-theme='dark'] .hero {
+  background: linear-gradient(135deg, rgba(79, 70, 229, 0.12), rgba(6, 182, 212, 0.08));
+  border-color: rgba(129, 140, 248, 0.2);
+}
+
+.heroEmoji {
+  flex-shrink: 0;
+  width: 76px;
+  height: 76px;
+  font-size: 2.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--surface-primary);
+  border-radius: 18px;
+  box-shadow: 0 10px 30px rgba(79, 70, 229, 0.12);
+}
+
+[data-theme='dark'] .heroEmoji {
+  background: rgba(15, 23, 42, 0.8);
+}
+
+.heroBody {
+  flex: 1;
+  min-width: 0;
+}
+
+.metaRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-bottom: 0.5rem;
+}
+
+.pill,
+.pillMuted {
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 0.2rem 0.65rem;
+  border-radius: 999px;
+  letter-spacing: 0.03em;
+}
+
+.pillMuted {
+  color: var(--text-tertiary);
+  background: transparent;
+  border: 1px solid var(--border-default);
+}
+
+.levelBeg { color: #047857; background: rgba(16, 185, 129, 0.12); border: 1px solid rgba(16, 185, 129, 0.25); }
+.levelInt { color: #B45309; background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.25); }
+.levelAdv { color: #B91C1C; background: rgba(239, 68, 68, 0.12); border: 1px solid rgba(239, 68, 68, 0.25); }
+
+[data-theme='dark'] .levelBeg { color: #6EE7B7; }
+[data-theme='dark'] .levelInt { color: #FCD34D; }
+[data-theme='dark'] .levelAdv { color: #FCA5A5; }
+
+.title {
+  margin: 0 0 0.4rem;
+  font-size: clamp(1.75rem, 4vw, 2.35rem);
+  font-weight: 900;
+  letter-spacing: -0.03em;
+  color: var(--text-primary);
+}
+
+.tagline {
+  margin: 0;
+  font-size: 1rem;
+  color: var(--text-secondary);
+  line-height: 1.6;
+}
+
+.summary {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.25rem;
+  margin: 0 0 3rem;
+}
+
+.summaryCol {
+  padding: 1.5rem 1.75rem;
+  background: var(--surface-primary);
+  border: 1px solid var(--border-default);
+  border-radius: 14px;
+}
+
+[data-theme='dark'] .summaryCol {
+  background: rgba(17, 24, 39, 0.5);
+  border-color: rgba(148, 163, 184, 0.14);
+}
+
+.colTitle {
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ifm-color-primary);
+  margin: 0 0 0.85rem;
+}
+
+.colTitleMt { margin-top: 1.25rem; }
+
+.outcomeList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.outcomeList li {
+  display: flex;
+  gap: 0.6rem;
+  font-size: 0.92rem;
+  line-height: 1.5;
+}
+
+.check {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.1rem;
+  height: 1.1rem;
+  border-radius: 50%;
+  background: #10B981;
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 800;
+  margin-top: 0.15rem;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.chip {
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 0.25rem 0.7rem;
+  background: var(--surface-secondary);
+  color: var(--text-secondary);
+  border-radius: 999px;
+  border: 1px solid var(--border-default);
+}
+
+[data-theme='dark'] .chip {
+  background: rgba(15, 23, 42, 0.6);
+  border-color: rgba(148, 163, 184, 0.14);
+}
+
+.chipTech {
+  color: var(--ifm-color-primary);
+  background: var(--brand-gradient-subtle, rgba(79, 70, 229, 0.06));
+  border-color: rgba(79, 70, 229, 0.2);
+}
+
+.content {
+  font-size: 1rem;
+  line-height: 1.75;
+}
+
+.content :global(h2) {
+  margin-top: 3rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border-subtle);
+}
+
+@media (max-width: 720px) {
+  .hero {
+    flex-direction: column;
+    text-align: center;
+    padding: 2rem 1.5rem;
+  }
+
+  .summary {
+    grid-template-columns: 1fr;
+  }
+}

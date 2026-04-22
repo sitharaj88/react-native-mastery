@@ -4,24 +4,34 @@ title: Database & Storage
 description: Deep dive into Firestore, Realtime Database, Cloud Storage, security rules, offline persistence, and Supabase as an alternative
 ---
 
-import {Callout, FeatureGrid, ComparisonCard, LibraryGrid} from '@site/src/components/Doc';
+import {Callout, FeatureGrid, ComparisonCard, LibraryGrid, DocHeader, LearningObjectives, Prerequisites, KnowledgeCheck, Lab, NextUp} from '@site/src/components/Doc';
 
 # Database & Storage
 
-<div className="module-info">
-  <div className="module-info-item">
-    <div className="label">Module</div>
-    <div className="value">7 of 13</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Duration</div>
-    <div className="value">3 Days</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Difficulty</div>
-    <div className="value">Intermediate</div>
-  </div>
-</div>
+<DocHeader
+  module="Module 07 — Firebase & Backend"
+  duration="3 days"
+  readingTime="45 min"
+  difficulty="Intermediate"
+  tags={['firestore', 'rtdb', 'storage', 'rules', 'supabase']}
+/>
+
+<LearningObjectives
+  items={[
+    'Pick Firestore vs Realtime Database for the workload at hand',
+    'Design Security Rules that are tight, testable, and readable',
+    'Use offline persistence correctly — and know its limits',
+    'Upload/download via Cloud Storage with resumable transfers',
+    'Compare Supabase as an open-source, Postgres-based alternative',
+  ]}
+/>
+
+<Prerequisites
+  items={[
+    { label: 'Authentication', href: '/docs/firebase-backend/authentication', level: 'required' },
+    { label: 'Module 06 — Offline-first', href: '/docs/networking-api/offline-first', level: 'recommended' },
+  ]}
+/>
 
 ## The cloud data layer of a mobile app
 
@@ -426,6 +436,64 @@ Supabase wins when you need SQL (joins, complex queries, reporting). Firebase wi
 - **Cost discipline**: bounded queries, cached URLs, denormalized read paths.
 </Callout>
 
+<KnowledgeCheck
+  questions={[
+    {
+      q: 'Pick Firestore over RTDB when…',
+      options: [
+        'You need richer queries, composite indexes, and scalable multi-region reads',
+        'You need lowest possible latency for small-write chat',
+        'The app is tiny',
+        'You want the old API',
+      ],
+      answer: 0,
+      explain: 'Firestore is the modern default. RTDB still wins for very low-latency small-document chat/presence.',
+    },
+    {
+      q: 'Security Rules should be written…',
+      options: [
+        'Once, loose, so the app works',
+        'With an allow-nothing default + explicit allows tested by the emulator',
+        'Inside the client code',
+        'Only for production',
+      ],
+      answer: 1,
+      explain: 'Deny-by-default is the only way to ensure no path is accidentally open. Always test with the emulator suite.',
+    },
+    {
+      q: 'Firestore offline persistence primarily helps with…',
+      options: [
+        'Sync conflict resolution',
+        'Perceived-latency and offline reads/writes that queue automatically',
+        'Lower cost',
+        'Faster startup',
+      ],
+      answer: 1,
+      explain: 'Offline cache makes reads instant and queues writes. It doesn\'t solve conflicts for you.',
+    },
+  ]}
+/>
+
+<Lab
+  title="Write and test security rules"
+  duration="~60 min"
+  difficulty="Intermediate"
+  goal="Design and unit-test Firestore rules for a `posts` collection where only the author can edit, anyone can read, and admins can moderate."
+>
+
+1. Define rules with custom claims for admins.
+2. Use the Firebase Emulator + the rules-unit-testing package.
+3. Cover: non-owner write denied, owner write allowed, admin delete allowed.
+4. Intentionally loosen a rule and confirm a test fails.
+
+</Lab>
+
 ## Next steps
 
-→ Continue to [Backend Services](/docs/firebase-backend/services) for Cloud Functions, Remote Config, Analytics, and Crashlytics.
+<NextUp
+  items={[
+    { kind: 'prev', title: 'Authentication', href: '/docs/firebase-backend/authentication', description: 'Who is reading/writing.' },
+    { kind: 'next', title: 'Backend Services', href: '/docs/firebase-backend/services', description: 'Cloud Functions, Remote Config, Crashlytics.' },
+    { kind: 'related', title: 'Module 06 — Offline-first', href: '/docs/networking-api/offline-first', description: 'Sync patterns beyond Firestore.' },
+  ]}
+/>

@@ -4,9 +4,34 @@ title: Component Patterns
 description: Deep dive into composable React component patterns - compound components, render props, headless UI, polymorphic components, controlled vs uncontrolled
 ---
 
-import {Callout, FeatureGrid, ComparisonCard} from '@site/src/components/Doc';
+import {Callout, FeatureGrid, ComparisonCard, DocHeader, LearningObjectives, Prerequisites, KnowledgeCheck, Lab, NextUp} from '@site/src/components/Doc';
 
 # Component Patterns
+
+<DocHeader
+  module="Reference — Design Patterns"
+  duration="reference"
+  readingTime="45 min"
+  difficulty="Intermediate"
+  tags={['compound-components', 'render-props', 'headless-ui', 'polymorphic']}
+/>
+
+<LearningObjectives
+  items={[
+    'Build compound components where the API reads like English',
+    'Use render-prop + headless patterns to separate logic from chrome',
+    'Write polymorphic components with proper TypeScript inference',
+    'Decide between controlled and uncontrolled APIs intentionally',
+    'Recognize when a pattern is over-abstraction and refactor back',
+  ]}
+/>
+
+<Prerequisites
+  items={[
+    { label: 'Module 02 — React Core Concepts', href: '/docs/react-fundamentals/core-concepts', level: 'required' },
+    { label: 'Module 01 — TypeScript with React', href: '/docs/javascript-typescript/typescript-react', level: 'required' },
+  ]}
+/>
 
 ## Why patterns matter more than components
 
@@ -327,6 +352,65 @@ Otherwise, keep it simple. Premature abstraction is more expensive than late ref
 - **Reach for patterns when complexity demands**, not preemptively.
 </Callout>
 
+<KnowledgeCheck
+  questions={[
+    {
+      q: 'Compound components signal intent because…',
+      options: [
+        'The JSX reads like a DSL — `<Menu><Menu.Item /></Menu>` makes the allowed composition visible',
+        'They are faster',
+        'They need less state',
+        'They avoid props',
+      ],
+      answer: 0,
+      explain: 'The namespace conveys the contract. Consumers compose explicitly; wrong usage is caught at type time.',
+    },
+    {
+      q: 'Headless UI is best when…',
+      options: [
+        'You need custom visuals but want the hard logic (accessibility, focus, keyboard) solved — separate logic from chrome',
+        'You dislike CSS',
+        'You want more bundle size',
+        'Never useful',
+      ],
+      answer: 0,
+      explain: 'Libraries like Radix, Ark, React Aria solved the gnarly details. Headless gives you correctness + full design freedom.',
+    },
+    {
+      q: 'Controlled vs uncontrolled — pick controlled when…',
+      options: [
+        'You need to reflect the value elsewhere (validation, siblings) or need granular updates',
+        'Always',
+        'Never for performance',
+        'Only on iOS',
+      ],
+      answer: 0,
+      explain: 'Controlled opens integration. Uncontrolled keeps simple inputs cheap.',
+    },
+  ]}
+/>
+
+<Lab
+  title="Build a compound Tabs component"
+  duration="~60 min"
+  difficulty="Intermediate"
+  goal="Ship `<Tabs><Tabs.List><Tabs.Tab /></Tabs.List><Tabs.Panel /></Tabs>` with typed safety, keyboard nav, and accessibility."
+>
+
+1. Root context holds the active value + setter.
+2. `Tabs.List` renders horizontally with role="tablist".
+3. `Tabs.Tab` hits context; handles keyboard (left/right arrows).
+4. `Tabs.Panel` renders when its value matches context.
+5. Typed: generic on value type.
+
+</Lab>
+
 ## Next steps
 
-→ Continue to [Design Patterns](/docs/patterns/design-patterns) for the GoF-style patterns adapted to TS/RN.
+<NextUp
+  items={[
+    { kind: 'next', title: 'Design Patterns', href: '/docs/patterns/design-patterns', description: 'GoF patterns in TS/RN.' },
+    { kind: 'related', title: 'State Patterns', href: '/docs/patterns/state-patterns', description: 'State that flows through these components.' },
+    { kind: 'related', title: 'Module 03 — Styling', href: '/docs/react-native-core/styling-responsive', description: 'Styling compound components.' },
+  ]}
+/>

@@ -4,9 +4,34 @@ title: State Patterns
 description: Deep dive into state management patterns - server vs UI state, finite state machines, optimistic updates, derived state, single-flight refresh
 ---
 
-import {Callout, FeatureGrid, ComparisonCard} from '@site/src/components/Doc';
+import {Callout, FeatureGrid, ComparisonCard, DocHeader, LearningObjectives, Prerequisites, KnowledgeCheck, Lab, NextUp} from '@site/src/components/Doc';
 
 # State Patterns
+
+<DocHeader
+  module="Reference — Design Patterns"
+  duration="reference"
+  readingTime="45 min"
+  difficulty="Advanced"
+  tags={['server-state', 'state-machine', 'optimistic-updates', 'single-flight']}
+/>
+
+<LearningObjectives
+  items={[
+    'Split server state and UI state with discipline',
+    'Model finite flows as state machines for correctness',
+    'Implement optimistic updates with proper reconciliation',
+    'Use derived state instead of duplicating state',
+    'Apply single-flight refresh to end token-refresh races',
+  ]}
+/>
+
+<Prerequisites
+  items={[
+    { label: 'Module 05 — Local & Global State', href: '/docs/state-management/local-global-state', level: 'required' },
+    { label: 'Module 05 — Modern State Patterns', href: '/docs/state-management/modern-state', level: 'recommended' },
+  ]}
+/>
 
 ## State is the hardest part
 
@@ -412,6 +437,65 @@ Six patterns composed in one user action. Each is small; together they make the 
 - **Push (realtime) + pull (refetch)** is the modern hybrid.
 </Callout>
 
+<KnowledgeCheck
+  questions={[
+    {
+      q: 'The single most valuable state split is…',
+      options: [
+        'Server state (authority is the server) vs client state (ephemeral / device-local)',
+        'Global vs local',
+        'Typed vs untyped',
+        'Mutable vs immutable',
+      ],
+      answer: 0,
+      explain: 'Get this split right and tools pick themselves. Get it wrong and every state library feels bad.',
+    },
+    {
+      q: 'An optimistic update must always…',
+      options: [
+        'Snapshot the pre-update cache, apply the change, rollback on error, revalidate on success',
+        'Fire-and-forget',
+        'Use Redux',
+        'Avoid caching',
+      ],
+      answer: 0,
+      explain: 'Snapshot → apply → reconcile. Anything less leaks inconsistent UI after failures.',
+    },
+    {
+      q: 'Single-flight refresh guarantees…',
+      options: [
+        'Only one token refresh is in flight at a time; concurrent 401s await the same promise',
+        'No concurrent requests',
+        'No rate limits',
+        'Auto retry',
+      ],
+      answer: 0,
+      explain: 'One refresh promise per window ensures the refresh endpoint isn\'t hammered during a 401 storm.',
+    },
+  ]}
+/>
+
+<Lab
+  title="Build an optimistic like button"
+  duration="~45 min"
+  difficulty="Advanced"
+  goal="Ship a like toggle that feels instant, correctly reconciles on the server, and rolls back on failure — with TanStack Query."
+>
+
+1. `useMutation` with `onMutate` snapshotting the cache.
+2. Optimistically update the cache.
+3. `onError` rolls back via the snapshot.
+4. `onSettled` invalidates the query to resync.
+5. Test: block the mutation; verify snap-back.
+
+</Lab>
+
 ## Next steps
 
-→ You've completed the deep-dive curriculum. Return to [Architecture Overview](/docs/architecture/overview) to revisit the big picture, or pick the [Popular Libraries](/docs/ecosystem/popular-libraries) page to plan your real project's stack.
+<NextUp
+  items={[
+    { kind: 'prev', title: 'Design Patterns', href: '/docs/patterns/design-patterns', description: 'Structural + behavioral patterns.' },
+    { kind: 'next', title: 'Capstone projects', href: '/capstones', description: 'Put every pattern to work.' },
+    { kind: 'related', title: 'Architecture Overview', href: '/docs/architecture/overview', description: 'Big-picture recap.' },
+  ]}
+/>

@@ -4,24 +4,34 @@ title: New Architecture
 description: Deep dive into React Native's New Architecture - JSI, Fabric, TurboModules, Codegen, and why 2025 apps should adopt it
 ---
 
-import {Diagram, ArchDiagram, BridgeDiagram, RenderFlowDiagram, Callout, ComparisonCard, FeatureGrid} from '@site/src/components/Doc';
+import {Diagram, ArchDiagram, BridgeDiagram, RenderFlowDiagram, Callout, ComparisonCard, FeatureGrid, DocHeader, LearningObjectives, Prerequisites, KnowledgeCheck, Lab, NextUp} from '@site/src/components/Doc';
 
 # The New Architecture
 
-<div className="module-info">
-  <div className="module-info-item">
-    <div className="label">Module</div>
-    <div className="value">13 of 13</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Duration</div>
-    <div className="value">Ongoing</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Difficulty</div>
-    <div className="value">Advanced</div>
-  </div>
-</div>
+<DocHeader
+  module="Module 13 — Advanced & Emerging"
+  duration="ongoing reference"
+  readingTime="60 min"
+  difficulty="Advanced"
+  tags={['jsi', 'fabric', 'turbomodules', 'codegen', 'hermes']}
+/>
+
+<LearningObjectives
+  items={[
+    'Trace the end-to-end flow of a gesture → JS handler → UI update under the new arch',
+    'Read and understand Codegen-generated specs',
+    'Diagnose whether a third-party module is blocking your adoption',
+    'Migrate an existing app module-by-module to the new architecture',
+    'Decide when the perf wins justify the migration cost for your app',
+  ]}
+/>
+
+<Prerequisites
+  items={[
+    { label: 'Module 03 — Architecture', href: '/docs/react-native-core/architecture', level: 'required' },
+    { label: 'Module 09 — Native Integration', href: '/docs/native-modules/native-integration', level: 'required' },
+  ]}
+/>
 
 ## Why React Native needed a new architecture
 
@@ -256,6 +266,64 @@ Run `npx react-native doctor` to verify all dependencies are compatible. Incompa
 - Measure **cold start, JS frame rate, and UI frame rate** before and after — real apps see real wins.
 </Callout>
 
+<KnowledgeCheck
+  questions={[
+    {
+      q: 'Under the New Architecture, a JS call to a native module is…',
+      options: [
+        'Synchronous via JSI — a direct C++ call, no serialization',
+        'Still async via the Bridge',
+        'Always batched',
+        'Queued per frame',
+      ],
+      answer: 0,
+      explain: 'JSI lets JS hold native object references. Calls are synchronous C++, removing the Bridge\'s overhead.',
+    },
+    {
+      q: 'Fabric\'s shadow tree lives in…',
+      options: [
+        'C++ — shared between iOS and Android for consistency',
+        'JavaScript',
+        'Objective-C',
+        'Kotlin',
+      ],
+      answer: 0,
+      explain: 'Fabric unifies the shadow tree in C++ across platforms; Concurrent React renders map cleanly to it.',
+    },
+    {
+      q: 'Migration plan for an existing app should…',
+      options: [
+        'Enable the new arch on day one, fix breakage as it hits',
+        'Audit dependencies, fix/upgrade breakers, then flip the flag — in a branch, with thorough testing',
+        'Fork the framework',
+        'Wait until all deps are migrated',
+      ],
+      answer: 1,
+      explain: 'Most teams run a parallel branch, pin migrated deps, test, then flip the main build.',
+    },
+  ]}
+/>
+
+<Lab
+  title="Flip a greenfield app to the new arch"
+  duration="~60 min"
+  difficulty="Advanced"
+  goal="Create a fresh Expo app, confirm all deps support the new architecture, and run on both iOS and Android."
+>
+
+1. `npx create-expo-app@latest` with New Arch enabled.
+2. Add a TurboModule via Expo Modules.
+3. Ship a Fabric-compatible native view component.
+4. Measure cold start vs a stock RN 0.73 app.
+
+</Lab>
+
 ## Next steps
 
-→ Revisit [Architecture Overview](/docs/react-native-core/architecture) for the complete thread model, or explore [Push Notifications](/docs/native-modules/push-notifications) to see a TurboModule in action.
+<NextUp
+  items={[
+    { kind: 'prev', title: 'Module 12 — CI/CD', href: '/docs/publishing-deployment/cicd-pipelines', description: 'Flag the new arch in a branch first.' },
+    { kind: 'next', title: 'Monorepo & Code Sharing', href: '/docs/advanced-topics/monorepo-code-sharing', description: 'Share code across apps.' },
+    { kind: 'related', title: 'Native Integration', href: '/docs/native-modules/native-integration', description: 'Write TurboModules directly.' },
+  ]}
+/>

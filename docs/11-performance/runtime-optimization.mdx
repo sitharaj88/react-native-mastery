@@ -4,24 +4,34 @@ title: Runtime Optimization
 description: Deep dive into RN runtime performance - bundle size, Hermes, memory leaks, startup time, and native profiling tools
 ---
 
-import {Callout, FeatureGrid, ComparisonCard} from '@site/src/components/Doc';
+import {Callout, FeatureGrid, ComparisonCard, DocHeader, LearningObjectives, Prerequisites, KnowledgeCheck, Lab, NextUp} from '@site/src/components/Doc';
 
 # Runtime Optimization
 
-<div className="module-info">
-  <div className="module-info-item">
-    <div className="label">Module</div>
-    <div className="value">11 of 13</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Duration</div>
-    <div className="value">1 Week</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Difficulty</div>
-    <div className="value">Advanced</div>
-  </div>
-</div>
+<DocHeader
+  module="Module 11 — Performance"
+  duration="1 week"
+  readingTime="55 min"
+  difficulty="Advanced"
+  tags={['hermes', 'bundle', 'startup', 'memory', 'profiling']}
+/>
+
+<LearningObjectives
+  items={[
+    'Reduce bundle size by tree-shaking, lazy imports, and asset optimization',
+    'Enable Hermes and understand the compile-time bytecode advantages',
+    'Profile memory with Xcode Instruments / Android Studio Profiler',
+    'Measure and reduce time-to-interactive on cold start',
+    'Hunt leaks via weak references and retained object audits',
+  ]}
+/>
+
+<Prerequisites
+  items={[
+    { label: 'React Performance', href: '/docs/performance/react-performance', level: 'required' },
+    { label: 'Module 03 — Architecture', href: '/docs/react-native-core/architecture', level: 'recommended' },
+  ]}
+/>
 
 ## Performance beyond React
 
@@ -305,6 +315,64 @@ Users notice when your app drains battery. The culprits:
 - **Monitor ANRs and battery** in production — crashes aren't the only bad outcome.
 </Callout>
 
+<KnowledgeCheck
+  questions={[
+    {
+      q: 'Hermes\'s biggest wins are…',
+      options: [
+        'Smaller memory footprint and much faster startup via bytecode precompilation',
+        'Better CPU on long-running tasks',
+        'Lower battery use only',
+        'Smaller APK only',
+      ],
+      answer: 0,
+      explain: 'Hermes compiles to bytecode at build time; startup is ~2x faster and memory is lower than JSC.',
+    },
+    {
+      q: 'Time-to-interactive regresses most often because…',
+      options: [
+        'Network',
+        'Eager imports — huge JS graph parses before the first screen can render',
+        'Fonts',
+        'Images',
+      ],
+      answer: 1,
+      explain: 'A few lazy imports on heavy screens can shave seconds off cold start.',
+    },
+    {
+      q: 'Memory leaks in RN most commonly come from…',
+      options: [
+        'FlatList',
+        'Listeners/timers never cleaned up, closures retaining components, or global caches',
+        'Reanimated',
+        'SafeAreaView',
+      ],
+      answer: 1,
+      explain: 'Always return a cleanup from useEffect; avoid unbounded module-level caches.',
+    },
+  ]}
+/>
+
+<Lab
+  title="Shave 1s off cold start"
+  duration="~90 min"
+  difficulty="Advanced"
+  goal="Measure TTI, identify top contributors, and cut cold-start time by ≥1s on a physical low-end Android."
+>
+
+1. Record baseline TTI.
+2. Audit imports: lazy-load heavy route modules.
+3. Defer analytics/Sentry init until after first paint.
+4. Measure again; document the delta.
+
+</Lab>
+
 ## Next steps
 
-→ Continue to [Operations](/docs/publishing-deployment/operations) for monitoring, alerting, and post-launch performance tracking.
+<NextUp
+  items={[
+    { kind: 'prev', title: 'React Performance', href: '/docs/performance/react-performance', description: 'Render-level work first.' },
+    { kind: 'next', title: 'Module 12 — App Publishing', href: '/docs/publishing-deployment/app-publishing', description: 'Ship the optimized build.' },
+    { kind: 'related', title: 'New Architecture', href: '/docs/advanced-topics/new-architecture', description: 'JSI/Fabric perf wins.' },
+  ]}
+/>

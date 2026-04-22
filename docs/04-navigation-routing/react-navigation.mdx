@@ -4,24 +4,34 @@ title: React Navigation
 description: Deep dive into React Navigation — navigators, params, deep links, and the mental model behind enterprise-grade routing
 ---
 
-import {Diagram, NavigationStackDiagram, Callout, ComparisonCard, FeatureGrid} from '@site/src/components/Doc';
+import {Diagram, NavigationStackDiagram, Callout, ComparisonCard, FeatureGrid, DocHeader, LearningObjectives, Prerequisites, KnowledgeCheck, Lab, NextUp} from '@site/src/components/Doc';
 
 # React Navigation
 
-<div className="module-info">
-  <div className="module-info-item">
-    <div className="label">Module</div>
-    <div className="value">4 of 13</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Duration</div>
-    <div className="value">1 Week</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Difficulty</div>
-    <div className="value">Intermediate</div>
-  </div>
-</div>
+<DocHeader
+  module="Module 04 — Navigation & Routing"
+  duration="1 week"
+  readingTime="45 min"
+  difficulty="Intermediate"
+  tags={['navigation', 'expo-router', 'stack', 'tabs', 'drawer']}
+/>
+
+<LearningObjectives
+  items={[
+    'Use Expo Router file-based routing (or React Navigation config) confidently',
+    'Compose Stack, Tabs, and Drawer navigators for complex IA',
+    'Type route params and params-passing end-to-end',
+    'Handle deep linking with the navigator\'s linking config',
+    'Persist and restore navigation state across app kills',
+  ]}
+/>
+
+<Prerequisites
+  items={[
+    { label: 'Module 03 — Core Components', href: '/docs/react-native-core/core-components', level: 'required' },
+    { label: 'Module 01 — TypeScript with React', href: '/docs/javascript-typescript/typescript-react', level: 'required' },
+  ]}
+/>
 
 ## Why navigation is the backbone of your app
 
@@ -360,6 +370,64 @@ Pick it for **new** projects, especially if you plan to ship the same codebase t
 - Pass **IDs, not objects**, as params. Fetch data inside the screen.
 </Callout>
 
+<KnowledgeCheck
+  questions={[
+    {
+      q: 'Why use Expo Router in 2026 projects?',
+      options: [
+        'It is mandatory on Expo',
+        'File-based routing reduces boilerplate; it layers on React Navigation so you keep the ecosystem',
+        'It is faster than React Navigation',
+        'It supports more gestures',
+      ],
+      answer: 1,
+      explain: 'Expo Router generates the navigator config from your file tree while still using React Navigation underneath.',
+    },
+    {
+      q: 'Typed params in React Navigation come from…',
+      options: [
+        'Declaring a RootStackParamList type and giving it to createNativeStackNavigator<RootStackParamList>',
+        'Manually casting route.params as any',
+        'Using Expo only',
+        'Wrapping each screen in a context',
+      ],
+      answer: 0,
+      explain: 'A single ParamList type gives you typed route, navigation, params, and deep-link keys.',
+    },
+    {
+      q: 'Why does linking config matter even for a private-only app?',
+      options: [
+        'It is required to publish',
+        'State restoration after force-kill uses the same URL path mechanism',
+        'It enables caching',
+        'It is required for iOS',
+      ],
+      answer: 1,
+      explain: 'URLs act as an address space. Restoring state and deep linking share one config.',
+    },
+  ]}
+/>
+
+<Lab
+  title="Build a tabs + stack app with typed params"
+  duration="~60 min"
+  difficulty="Intermediate"
+  goal="Ship an app with bottom tabs (Home, Search, Profile), each owning its own stack, and fully typed params end-to-end."
+>
+
+1. Use Expo Router; create `app/(tabs)/home/index.tsx`, `app/(tabs)/home/[id].tsx`, etc.
+2. Define the params for the detail routes and push with them.
+3. Add deep-link config: `myapp://home/42` must navigate to the correct stack + screen.
+4. Verify cold-start from link works on both iOS and Android.
+
+</Lab>
+
 ## Next steps
 
-→ Continue to [Advanced Navigation](/docs/navigation-routing/advanced-navigation) for shared element transitions, type-safe linking, and nested deep link patterns.
+<NextUp
+  items={[
+    { kind: 'prev', title: 'Module 03 — Platform APIs', href: '/docs/react-native-core/platform-apis', description: 'Deep links live at this layer.' },
+    { kind: 'next', title: 'Advanced Navigation', href: '/docs/navigation-routing/advanced-navigation', description: 'Auth gates, nested navigators, shared transitions.' },
+    { kind: 'related', title: 'Module 05 — Local & Global State', href: '/docs/state-management/local-global-state', description: 'Auth state drives root navigator swaps.' },
+  ]}
+/>

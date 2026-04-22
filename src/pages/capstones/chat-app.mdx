@@ -1,0 +1,194 @@
+---
+title: "Capstone: Chat & Messaging App"
+description: Build a production-grade real-time messaging app with Firebase, push notifications, and offline queue.
+---
+
+import CapstoneLayout from '@site/src/components/Capstone/CapstoneLayout';
+import { Callout, StepList, Lab, NextUp, KnowledgeCheck } from '@site/src/components/Doc';
+
+export const meta = {
+  emoji: '💬',
+  title: 'Chat & Messaging App',
+  tagline: 'Real-time conversations with presence, typing indicators, rich media, and a bulletproof offline queue.',
+  difficulty: 'Intermediate',
+  duration: '3 weeks (~40h)',
+  outcomes: [
+    'Set up Firebase Auth + Realtime Database in an Expo project',
+    'Design a scalable chat data model that supports 1:1 and groups',
+    'Handle typing indicators, presence, and read receipts at scale',
+    'Ship push notifications via FCM with deep linking into threads',
+    'Build an offline queue that reconciles on reconnect',
+    'Implement smooth keyboard handling with Reanimated',
+  ],
+  stack: ['Expo Router', 'Firebase Auth', 'Realtime Database', 'FCM', 'Zustand', 'Reanimated 3', 'MMKV'],
+  modules: ['Module 07 — Firebase', 'Module 09 — Push', 'Module 08 — Animations', 'Module 06 — Offline-first'],
+};
+
+<CapstoneLayout meta={meta}>
+
+## Architecture at a glance
+
+A chat app has four concerns that all interact: **auth**, **realtime data**, **local cache**, and **push**. Keep them in separate layers so one can change without rippling.
+
+```mermaid
+flowchart LR
+  A[Auth context] --> B[UI screens]
+  B --> C[Chat store - Zustand]
+  C --> D[Repository]
+  D --> E[Firebase RTDB]
+  D --> F[MMKV cache]
+  G[FCM notifications] --> H[Deep link handler]
+  H --> B
+```
+
+The **Repository** pattern is critical — the rest of the app never imports `firebase/database` directly. That makes it trivial to mock in tests and, later, swap to Convex or Supabase if you need to.
+
+## Milestones
+
+<StepList
+  steps={[
+    { title: 'Week 1 — Auth & data model', body: 'Firebase project setup, email + Google sign-in, chat schema design, repository layer.' },
+    { title: 'Week 2 — Core chat UX', body: 'Thread list, message screen, typing indicators, presence, read receipts.' },
+    { title: 'Week 3 — Production polish', body: 'FCM push with deep links, offline queue, image attachments, release build.' },
+  ]}
+/>
+
+## Step 1 — Project scaffold
+
+<Callout kind="tip" title="Start from the template">
+Clone the starter repo (link below) — it has ESLint, Prettier, path aliases, and react-navigation already configured. Focus your time on the chat logic, not bootstrapping.
+</Callout>
+
+```bash
+npx create-expo-app@latest chat-capstone --template tabs
+cd chat-capstone
+npx expo install firebase @react-native-async-storage/async-storage
+npm install zustand react-native-mmkv
+```
+
+Then wire Firebase as a singleton in `src/services/firebase.ts` — initialize once at app boot, export typed helpers for `auth`, `db`, `fn`.
+
+## Step 2 — Data model
+
+Flat structure wins. Avoid deep nesting in RTDB — it kills query performance.
+
+```ts
+// /users/{uid}             — profile
+// /threads/{threadId}      — { participants: [uid1, uid2], lastMessage, updatedAt }
+// /messages/{threadId}/{msgId} — { senderId, text, ts, type, readBy }
+// /presence/{uid}          — { state: 'online'|'offline', lastSeen }
+// /typing/{threadId}/{uid} — boolean
+```
+
+The `/threads` index is denormalized — every message write also updates the thread doc. This costs a write but saves you an expensive query on the thread list screen.
+
+## Step 3 — The repository
+
+```ts
+// src/data/ChatRepository.ts
+export interface ChatRepository {
+  sendMessage(threadId: string, text: string): Promise<void>;
+  observeMessages(threadId: string, cb: (msgs: Message[]) => void): Unsubscribe;
+  setTyping(threadId: string, uid: string, typing: boolean): Promise<void>;
+  observePresence(uid: string, cb: (state: Presence) => void): Unsubscribe;
+}
+```
+
+Write the Firebase implementation, then wrap it for offline. The offline wrapper uses MMKV to store a queue; on reconnect it drains the queue before any read.
+
+## Step 4 — Offline queue (the tricky bit)
+
+<Callout kind="warning" title="Don't skip idempotency">
+Every queued message needs a client-generated ID. If the user sends a message offline and it later syncs, the server write must be idempotent — otherwise re-opens can duplicate messages.
+</Callout>
+
+```ts
+const outboxKey = `outbox:${threadId}`;
+
+async function sendMessage(text: string) {
+  const id = crypto.randomUUID();
+  const msg = { id, text, senderId: me.uid, ts: Date.now(), pending: true };
+  optimisticallyAppend(msg);
+  try {
+    await repo.sendMessage(threadId, msg);
+    markSent(id);
+  } catch {
+    enqueue(outboxKey, msg);
+  }
+}
+```
+
+## Step 5 — Push notifications
+
+FCM payload must include a `threadId` in `data` so the deep-link handler knows where to navigate. Do **not** rely on the `notification` payload alone — on Android that's a silent tap-to-default-screen.
+
+```ts
+// On notification tap:
+const url = Linking.createURL(`/chat/${data.threadId}`);
+Linking.openURL(url);
+```
+
+<Lab
+  title="Ship v1 of the chat app"
+  goal="Deploy a working chat app where two users can message each other in real time, with messages persisting offline."
+  duration="~12h"
+  difficulty="Intermediate"
+>
+
+1. Fork the starter repo, run on iOS simulator + Android emulator.
+2. Complete Steps 1–3 in your local env; commit after each step.
+3. Implement Step 4 (offline queue) — write a unit test that simulates network failure and verifies the message shows up after reconnect.
+4. Deploy via EAS Build to TestFlight or Google Play Internal Track.
+5. Invite a friend. Chat in real time.
+
+**Done when:** You can send a message from phone A, airplane-mode phone B, message is received on re-connect, and the UI never shows a stuck "sending" state.
+
+</Lab>
+
+<KnowledgeCheck
+  questions={[
+    {
+      q: 'Why do we denormalize the /threads index?',
+      options: [
+        'It reduces storage cost',
+        'It makes the thread list query fast without joins',
+        'Firebase requires denormalized data',
+        'It simplifies the data model',
+      ],
+      answer: 1,
+      explain: 'RTDB has no joins — denormalizing avoids N+1 reads on the thread list screen.',
+    },
+    {
+      q: 'Which of these MUST be client-generated, not server-generated?',
+      options: [
+        'Thread IDs',
+        'User UIDs',
+        'Message IDs for offline-first sends',
+        'FCM registration tokens',
+      ],
+      answer: 2,
+      explain: 'The client creates message IDs so the same message re-sent after a network failure overwrites rather than duplicates.',
+    },
+    {
+      q: 'Why put the FCM threadId in the data payload rather than notification?',
+      options: [
+        'Data payloads are encrypted',
+        'Android tap handling only receives data when the app is in background/quit — notification is ignored',
+        'It reduces payload size',
+        'FCM requires it',
+      ],
+      answer: 1,
+      explain: 'On Android, a notification-only payload launches the default activity; only the data payload carries custom fields to your tap handler.',
+    },
+  ]}
+/>
+
+<NextUp
+  items={[
+    { kind: 'next', title: 'E-Commerce Marketplace', href: '/capstones/ecommerce', description: 'Shift from realtime sync to cart state + payments.' },
+    { kind: 'related', title: 'Module 07 — Firebase', href: '/docs/firebase-backend/authentication', description: 'Deep dive on the auth patterns used here.' },
+    { kind: 'related', title: 'Module 09 — Push Notifications', href: '/docs/native-modules/push-notifications', description: 'FCM + APNs in depth.' },
+  ]}
+/>
+
+</CapstoneLayout>

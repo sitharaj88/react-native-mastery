@@ -4,24 +4,34 @@ title: React Performance
 description: Deep dive into React re-render model, memoization, profiling, and the patterns that keep RN apps at 60fps
 ---
 
-import {Callout, ComparisonCard, FeatureGrid} from '@site/src/components/Doc';
+import {Callout, ComparisonCard, FeatureGrid, DocHeader, LearningObjectives, Prerequisites, KnowledgeCheck, Lab, NextUp} from '@site/src/components/Doc';
 
 # React Performance
 
-<div className="module-info">
-  <div className="module-info-item">
-    <div className="label">Module</div>
-    <div className="value">11 of 13</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Duration</div>
-    <div className="value">1 Week</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Difficulty</div>
-    <div className="value">Advanced</div>
-  </div>
-</div>
+<DocHeader
+  module="Module 11 — Performance"
+  duration="1 week"
+  readingTime="55 min"
+  difficulty="Advanced"
+  tags={['render', 'memo', 'profiler', 'compiler']}
+/>
+
+<LearningObjectives
+  items={[
+    'Build a mental model of when and why React re-renders',
+    'Use Profiler flamegraphs to isolate the single component that is actually slow',
+    'Apply React.memo, useMemo, useCallback with purpose — not reflex',
+    'Recognize where the React Compiler makes those hooks unnecessary',
+    'Refactor expensive screens to hold 60fps on low-end Android',
+  ]}
+/>
+
+<Prerequisites
+  items={[
+    { label: 'Module 02 — Advanced React', href: '/docs/react-fundamentals/advanced-react', level: 'required' },
+    { label: 'Module 03 — Debugging & DevTools', href: '/docs/react-native-core/debugging-devtools', level: 'required' },
+  ]}
+/>
 
 ## Why performance is a first-class feature
 
@@ -305,6 +315,64 @@ These four usually recover more frames than every micro-optimization combined.
 - **Cold start** is the first impression — optimize bundle size and lazy-load non-critical providers.
 </Callout>
 
+<KnowledgeCheck
+  questions={[
+    {
+      q: 'A child re-renders whenever…',
+      options: [
+        'Any prop changes, OR the parent renders and the child is not memoized',
+        'Only state changes',
+        'Only effects run',
+        'Never — children are stable',
+      ],
+      answer: 0,
+      explain: 'React compares props by reference. Without memo, the child re-renders every time the parent does.',
+    },
+    {
+      q: 'The React Compiler makes useMemo/useCallback…',
+      options: [
+        'Automatically applied where safe, reducing the need for explicit memoization',
+        'Obsolete everywhere',
+        'Slower',
+        'Mandatory',
+      ],
+      answer: 0,
+      explain: 'The compiler auto-memoizes provably-stable values. Hand-written hooks remain useful for edge cases.',
+    },
+    {
+      q: 'Before optimizing, you should…',
+      options: [
+        'Sprinkle React.memo',
+        'Profile — measure where the time is actually spent',
+        'Add virtualization',
+        'Split into more components',
+      ],
+      answer: 1,
+      explain: 'Without measurement, you\'ll optimize the wrong thing. Profile first, always.',
+    },
+  ]}
+/>
+
+<Lab
+  title="Cut render count on a real screen"
+  duration="~60 min"
+  difficulty="Advanced"
+  goal="Pick a screen with visible jank, profile it, reduce total renders by ≥50% without changing features."
+>
+
+1. Profile with React DevTools.
+2. Identify components re-rendering on every parent render.
+3. Apply memo + stable props where the profile shows cost.
+4. Re-profile; document the delta.
+
+</Lab>
+
 ## Next steps
 
-→ Continue to [Runtime Optimization](/docs/performance/runtime-optimization) for deep profiling workflows and memory leak hunting.
+<NextUp
+  items={[
+    { kind: 'prev', title: 'Quality Tooling', href: '/docs/testing-qa/quality-tooling', description: 'Quality includes runtime perf.' },
+    { kind: 'next', title: 'Runtime Optimization', href: '/docs/performance/runtime-optimization', description: 'Bundle, Hermes, memory, startup.' },
+    { kind: 'related', title: 'Module 08 — Animations', href: '/docs/animations-gestures/animations', description: 'Worklets keep animations fast.' },
+  ]}
+/>

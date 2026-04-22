@@ -4,9 +4,34 @@ title: Design Patterns
 description: Deep dive into classic design patterns adapted to TypeScript and React Native - Adapter, Factory, Strategy, Observer, Repository, DI
 ---
 
-import {Callout, FeatureGrid, ComparisonCard} from '@site/src/components/Doc';
+import {Callout, FeatureGrid, ComparisonCard, DocHeader, LearningObjectives, Prerequisites, KnowledgeCheck, Lab, NextUp} from '@site/src/components/Doc';
 
 # Design Patterns
+
+<DocHeader
+  module="Reference — Design Patterns"
+  duration="reference"
+  readingTime="45 min"
+  difficulty="Intermediate"
+  tags={['adapter', 'strategy', 'observer', 'repository', 'di']}
+/>
+
+<LearningObjectives
+  items={[
+    'Recognize Adapter, Factory, Strategy, Observer, Repository, Command, and DI',
+    'Know which GoF patterns the TypeScript type system renders unnecessary',
+    'Apply the Adapter pattern to contain third-party volatility',
+    'Use Strategy to make algorithm choice explicit in the type system',
+    'Implement Dependency Injection without runtime magic',
+  ]}
+/>
+
+<Prerequisites
+  items={[
+    { label: 'Module 01 — TypeScript Fundamentals', href: '/docs/javascript-typescript/typescript-fundamentals', level: 'required' },
+    { label: 'Architecture Overview', href: '/docs/architecture/overview', level: 'recommended' },
+  ]}
+/>
 
 ## Why GoF patterns still matter in 2026
 
@@ -384,6 +409,64 @@ Knowing both vocabularies — GoF and React — lets you connect ideas across li
 - **Don't add patterns preemptively** — they're tools, not architecture.
 </Callout>
 
+<KnowledgeCheck
+  questions={[
+    {
+      q: 'Adapter\'s primary job is…',
+      options: [
+        'Translate between an external API and your domain\'s shape — contains third-party churn',
+        'Cache responses',
+        'Validate types',
+        'Batch requests',
+      ],
+      answer: 0,
+      explain: 'Adapters keep the blast radius of a renamed API, deprecated SDK, or vendor swap minimal.',
+    },
+    {
+      q: 'Modern TypeScript makes Observer mostly unnecessary because…',
+      options: [
+        'Hooks + signals/stores express subscription natively',
+        'React does not have events',
+        'Observer is banned',
+        'TS removed them',
+      ],
+      answer: 0,
+      explain: 'useState, useReducer, useSyncExternalStore are Observer with batteries included.',
+    },
+    {
+      q: 'Dependency Injection in TS/RN is usually…',
+      options: [
+        'Runtime magic via reflect-metadata',
+        'Explicit constructor/hook-arg passing, or a small container like tsyringe/awilix — minimal ceremony',
+        'Not possible',
+        'Only via Redux',
+      ],
+      answer: 1,
+      explain: 'Pure DI via hooks/args scales. Containers help when wiring gets deep; avoid heavy runtime reflection.',
+    },
+  ]}
+/>
+
+<Lab
+  title="Refactor a tangled service with Strategy + Adapter"
+  duration="~60 min"
+  difficulty="Intermediate"
+  goal="Take a file that branches on `provider` (e.g., payments: stripe/razorpay/paypal) and refactor into a Strategy with Adapter per provider."
+>
+
+1. Define the `PaymentStrategy` interface.
+2. Implement StripeAdapter, RazorpayAdapter.
+3. Compose the chosen strategy at the boundary (factory or DI).
+4. Verify: swapping providers requires zero changes in the caller.
+
+</Lab>
+
 ## Next steps
 
-→ Continue to [State Patterns](/docs/patterns/state-patterns) for patterns specific to managing state across screens and time.
+<NextUp
+  items={[
+    { kind: 'prev', title: 'Component Patterns', href: '/docs/patterns/component-patterns', description: 'Composition patterns.' },
+    { kind: 'next', title: 'State Patterns', href: '/docs/patterns/state-patterns', description: 'Patterns for state across screens.' },
+    { kind: 'related', title: 'Clean Architecture', href: '/docs/architecture/clean-architecture', description: 'Where patterns slot into layers.' },
+  ]}
+/>

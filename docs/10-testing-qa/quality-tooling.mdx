@@ -4,24 +4,34 @@ title: Quality Tooling
 description: Deep dive into linting, formatting, type-checking, pre-commit hooks, and the automation that keeps codebases healthy
 ---
 
-import {Callout, FeatureGrid, ComparisonCard} from '@site/src/components/Doc';
+import {Callout, FeatureGrid, ComparisonCard, DocHeader, LearningObjectives, Prerequisites, KnowledgeCheck, Lab, NextUp} from '@site/src/components/Doc';
 
 # Quality Tooling
 
-<div className="module-info">
-  <div className="module-info-item">
-    <div className="label">Module</div>
-    <div className="value">10 of 13</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Duration</div>
-    <div className="value">3 Days</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Difficulty</div>
-    <div className="value">Intermediate</div>
-  </div>
-</div>
+<DocHeader
+  module="Module 10 — Testing & QA"
+  duration="3 days"
+  readingTime="35 min"
+  difficulty="Intermediate"
+  tags={['eslint', 'prettier', 'typescript', 'husky', 'pre-commit']}
+/>
+
+<LearningObjectives
+  items={[
+    'Configure ESLint with @rnef/eslint-config + type-aware rules',
+    'Set up Prettier as the authoritative formatter — zero style PRs',
+    'Wire tsconfig strict-mode + noUncheckedIndexedAccess',
+    'Add pre-commit hooks that run lint/format/type-check incrementally',
+    'Integrate the same checks in CI with fast caching',
+  ]}
+/>
+
+<Prerequisites
+  items={[
+    { label: 'Module 01 — TypeScript Fundamentals', href: '/docs/javascript-typescript/typescript-fundamentals', level: 'required' },
+    { label: 'Module 03 — Setup & Environment', href: '/docs/react-native-core/setup-environment', level: 'recommended' },
+  ]}
+/>
 
 ## Why tooling is the first test
 
@@ -295,6 +305,64 @@ Encode each step in CI. Block merge on failure.
 - **Encode the Definition of Done in CI** — if it's not automated, it won't happen consistently.
 </Callout>
 
+<KnowledgeCheck
+  questions={[
+    {
+      q: 'Prettier\'s value is…',
+      options: [
+        'Formatting speed',
+        'Ending style debates — the code has exactly one look, auto-applied on commit',
+        'Linting logic errors',
+        'Replacing ESLint',
+      ],
+      answer: 1,
+      explain: 'The minute your team stops arguing about commas, Prettier has paid off forever.',
+    },
+    {
+      q: 'type-aware ESLint rules require…',
+      options: [
+        'parserOptions.project pointing at your tsconfig — enables rules that need type info',
+        'No special config',
+        'Running tsc first',
+        'A VSCode extension',
+      ],
+      answer: 0,
+      explain: 'Rules like no-unsafe-member-access need the TS program. Without project in parserOptions, they silently skip.',
+    },
+    {
+      q: 'Pre-commit hooks should…',
+      options: [
+        'Run all tests',
+        'Run format + lint + type-check on staged files only — keep the hook under 10 seconds',
+        'Run nothing — rely on CI',
+        'Block commits over 100 lines',
+      ],
+      answer: 1,
+      explain: 'Fast, incremental checks. Long hooks get skipped; slow hooks get bypassed.',
+    },
+  ]}
+/>
+
+<Lab
+  title="Harden a repo\'s quality gates"
+  duration="~45 min"
+  difficulty="Intermediate"
+  goal="Add lint, format, type-check, and a pre-commit hook that runs them all under 10 seconds on staged files."
+>
+
+1. Install lint-staged + husky.
+2. On pre-commit: eslint --fix, prettier --write, tsc --noEmit.
+3. In CI: same checks + test suite, with Turbo/Nx cache.
+4. Force a violation, confirm the commit is blocked.
+
+</Lab>
+
 ## Next steps
 
-→ Continue to [Unit Testing](/docs/testing-qa/unit-testing) for the testing pyramid, or [CI/CD Pipelines](/docs/publishing-deployment/cicd-pipelines) to automate the whole loop.
+<NextUp
+  items={[
+    { kind: 'prev', title: 'Unit & E2E Testing', href: '/docs/testing-qa/unit-testing', description: 'Test suite these tools support.' },
+    { kind: 'next', title: 'Module 11 — React Performance', href: '/docs/performance/react-performance', description: 'Quality includes runtime performance.' },
+    { kind: 'related', title: 'Module 12 — CI/CD', href: '/docs/publishing-deployment/cicd-pipelines', description: 'Automate the whole loop.' },
+  ]}
+/>

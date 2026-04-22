@@ -4,9 +4,34 @@ title: Clean Architecture
 description: Implementing Clean Architecture with use cases, repositories, and dependency injection
 ---
 
-import {Diagram, Callout} from '@site/src/components/Doc';
+import {Diagram, Callout, DocHeader, LearningObjectives, Prerequisites, KnowledgeCheck, Lab, NextUp} from '@site/src/components/Doc';
 
 # Clean Architecture
+
+<DocHeader
+  module="Reference — Architecture Guide"
+  duration="reference"
+  readingTime="40 min"
+  difficulty="Advanced"
+  tags={['clean-architecture', 'use-cases', 'repository', 'dependency-injection']}
+/>
+
+<LearningObjectives
+  items={[
+    'Separate Domain, Data, Presentation, and UI layers with disciplined dependencies',
+    'Define use cases as the unit of business logic — testable without a device',
+    'Implement Repository + DI patterns in TypeScript without over-engineering',
+    'Recognize when Clean Architecture is overkill vs. when it saves months',
+    'Migrate an existing app one feature at a time',
+  ]}
+/>
+
+<Prerequisites
+  items={[
+    { label: 'Architecture Overview', href: '/docs/architecture/overview', level: 'required' },
+    { label: 'Module 05 — Modern State Patterns', href: '/docs/state-management/modern-state', level: 'recommended' },
+  ]}
+/>
 
 ## The Clean Architecture Layers
 
@@ -189,6 +214,65 @@ const useServices = () => useContext(ServiceContext);
 - This architecture enables easy testing (mock repositories)
 :::
 
-## Next Steps
+<KnowledgeCheck
+  questions={[
+    {
+      q: 'Use cases belong in which layer?',
+      options: [
+        'Presentation',
+        'Domain — they are the business rules, framework-independent',
+        'Data',
+        'UI',
+      ],
+      answer: 1,
+      explain: 'Use cases express *what the app does* without caring how it\'s shown or stored.',
+    },
+    {
+      q: 'Repositories exist to…',
+      options: [
+        'Hide which concrete data source (HTTP, SQLite, MMKV) fulfills a domain request',
+        'Replace TanStack Query',
+        'Validate types',
+        'Cache objects',
+      ],
+      answer: 0,
+      explain: 'Repositories are the port. Swap the implementation without touching the domain.',
+    },
+    {
+      q: 'Clean Architecture is overkill when…',
+      options: [
+        'The app is tiny and short-lived; ceremony costs more than it saves',
+        'Multiple teams touch the code',
+        'You want testability',
+        'Never — always use it',
+      ],
+      answer: 0,
+      explain: 'Clean scales well; it does not auto-justify itself on toy apps. Apply to code that will live years.',
+    },
+  ]}
+/>
 
-→ Continue to [Design Patterns](/docs/patterns/design-patterns)
+<Lab
+  title="Convert one feature to Clean Architecture"
+  duration="~90 min"
+  difficulty="Advanced"
+  goal="Take an existing feature and refactor it into Domain (use case + entities), Data (repository implementation), Presentation (view model), UI (screen) layers."
+>
+
+1. Extract the business rules into a `useCase.ts` pure function.
+2. Define the repository interface in the domain; implement it in data.
+3. Wire a DI container (tsyringe / awilix / hand-rolled).
+4. The screen calls the use case via the container.
+5. Unit-test the use case with zero RN imports.
+
+</Lab>
+
+## Next steps
+
+<NextUp
+  items={[
+    { kind: 'prev', title: 'Project Structure', href: '/docs/architecture/project-structure', description: 'Folders these layers live in.' },
+    { kind: 'next', title: 'Design Patterns', href: '/docs/patterns/design-patterns', description: 'Adapter, Strategy, Repository applied.' },
+    { kind: 'related', title: 'State Patterns', href: '/docs/patterns/state-patterns', description: 'How state maps onto these layers.' },
+  ]}
+/>

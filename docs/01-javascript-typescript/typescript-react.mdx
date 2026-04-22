@@ -4,24 +4,34 @@ title: TypeScript with React
 description: Deep dive into typing React components, hooks, events, refs, generics, and the patterns that scale to large apps
 ---
 
-import {Callout, FeatureGrid, ComparisonCard} from '@site/src/components/Doc';
+import {Callout, FeatureGrid, ComparisonCard, DocHeader, LearningObjectives, Prerequisites, KnowledgeCheck, Lab, NextUp} from '@site/src/components/Doc';
 
 # TypeScript with React
 
-<div className="module-info">
-  <div className="module-info-item">
-    <div className="label">Module</div>
-    <div className="value">1 of 13</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Duration</div>
-    <div className="value">3 Days</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Difficulty</div>
-    <div className="value">Intermediate</div>
-  </div>
-</div>
+<DocHeader
+  module="Module 01 — JavaScript & TypeScript"
+  duration="3 days"
+  readingTime="40 min"
+  difficulty="Intermediate"
+  tags={['typescript', 'react', 'hooks', 'generics']}
+/>
+
+<LearningObjectives
+  items={[
+    'Type component props with interfaces/types — skip `React.FC`',
+    'Extend native RN prop types via intersections for custom components',
+    'Type useState, useReducer, useRef, and custom hooks cleanly',
+    'Build generic list/form components that preserve item types',
+    'Use discriminated prop unions to make invalid combinations unrepresentable',
+  ]}
+/>
+
+<Prerequisites
+  items={[
+    { label: 'TypeScript Fundamentals', href: '/docs/javascript-typescript/typescript-fundamentals', level: 'required' },
+    { label: 'Basic React hooks familiarity', level: 'recommended' },
+  ]}
+/>
 
 ## Where types meet components
 
@@ -360,6 +370,72 @@ These patterns make impossible states impossible — you can't construct an "err
 - **Discriminated prop unions** make invalid combinations impossible.
 </Callout>
 
+<KnowledgeCheck
+  questions={[
+    {
+      q: 'Why avoid `React.FC` in modern codebases?',
+      options: [
+        'It is deprecated',
+        'It implicitly adds `children` and makes defaultProps / generics awkward',
+        'It is slower at runtime',
+        'It clashes with Expo',
+      ],
+      answer: 1,
+      explain: 'FC\'s implicit children and awkward generics led the React team to de-recommend it. Prefer an explicit props type.',
+    },
+    {
+      q: 'When typing a ref to a RN `<TextInput>`, the correct type is…',
+      options: [
+        'useRef<TextInput>(null)',
+        'useRef(null)',
+        'useRef<HTMLInputElement>(null)',
+        'useRef<any>(null)',
+      ],
+      answer: 0,
+      explain: 'Use the RN component class as the generic. HTMLInputElement is a DOM type and does not apply to RN.',
+    },
+    {
+      q: 'A button that can be "primary | secondary | destructive" and might have either `onPress` or `href`. Best modeling:',
+      options: [
+        'Single interface with optional fields',
+        'Discriminated union on `variant` + discriminated union on `action` — impossible combos become type errors',
+        'Use any',
+        'Two separate components',
+      ],
+      answer: 1,
+      explain: 'Discriminated unions make invalid prop combinations unrepresentable — the compiler rules out bugs your tests would have to catch.',
+    },
+  ]}
+/>
+
+<Lab
+  title="Build a generic <List> component"
+  duration="~45 min"
+  difficulty="Intermediate"
+  goal="Ship a typed list that preserves item types through render and onPress callbacks — no `any`, no casts."
+>
+
+Signature target:
+
+```tsx
+<List
+  items={users}
+  keyExtractor={(u) => u.id}
+  renderItem={(u) => <Text>{u.name}</Text>}
+  onItemPress={(u) => router.push(`/user/${u.id}`)}
+/>
+```
+
+Your render item and onPress must receive `User` (not `unknown`), inferred from the items prop. Verify by passing a mistyped keyExtractor and confirming the compiler errors.
+
+</Lab>
+
 ## Next steps
 
-→ Continue to [React Fundamentals — Core Concepts](/docs/react-fundamentals/core-concepts) for the JSX, components, and hooks model these types describe.
+<NextUp
+  items={[
+    { kind: 'prev', title: 'TypeScript Fundamentals', href: '/docs/javascript-typescript/typescript-fundamentals', description: 'The type-level primitives behind these patterns.' },
+    { kind: 'next', title: 'React Fundamentals — Core Concepts', href: '/docs/react-fundamentals/core-concepts', description: 'Components, JSX, state, effects — typed throughout.' },
+    { kind: 'related', title: 'Design Patterns', href: '/docs/patterns/design-patterns', description: 'Where these typed shapes become reusable abstractions.' },
+  ]}
+/>

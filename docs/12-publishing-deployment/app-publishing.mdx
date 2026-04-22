@@ -4,24 +4,34 @@ title: App Publishing
 description: Deep dive into shipping to the App Store and Google Play - builds, signing, metadata, review processes, and rollout strategies
 ---
 
-import {Callout, FeatureGrid, ComparisonCard, StepList} from '@site/src/components/Doc';
+import {Callout, FeatureGrid, ComparisonCard, StepList, DocHeader, LearningObjectives, Prerequisites, KnowledgeCheck, Lab, NextUp} from '@site/src/components/Doc';
 
 # App Publishing
 
-<div className="module-info">
-  <div className="module-info-item">
-    <div className="label">Module</div>
-    <div className="value">12 of 13</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Duration</div>
-    <div className="value">1 Week</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Difficulty</div>
-    <div className="value">Advanced</div>
-  </div>
-</div>
+<DocHeader
+  module="Module 12 — Publishing & Deployment"
+  duration="1 week"
+  readingTime="50 min"
+  difficulty="Advanced"
+  tags={['eas-build', 'app-store', 'play-console', 'signing', 'rollout']}
+/>
+
+<LearningObjectives
+  items={[
+    'Produce a signed iOS and Android build via EAS Build',
+    'Navigate App Store Connect and Play Console metadata/compliance',
+    'Configure phased rollouts and rollback plans',
+    'Manage certificates and provisioning without manual Xcode fiddling',
+    'Ship OTA updates via EAS Update for JS-only fixes',
+  ]}
+/>
+
+<Prerequisites
+  items={[
+    { label: 'Module 03 — Setup & Environment', href: '/docs/react-native-core/setup-environment', level: 'required' },
+    { label: 'Module 12 — Security', href: '/docs/publishing-deployment/security', level: 'recommended' },
+  ]}
+/>
 
 ## The last mile is the hardest
 
@@ -261,6 +271,64 @@ Apple's guidelines allow JavaScript OTA updates but **require the app's core fun
 - **Release playbook as code** — every step automated, every step repeatable.
 </Callout>
 
+<KnowledgeCheck
+  questions={[
+    {
+      q: 'EAS Update can ship…',
+      options: [
+        'JS + assets only — no native code changes, no re-submission to stores',
+        'Native modules live',
+        'App Store metadata',
+        'Entitlements',
+      ],
+      answer: 0,
+      explain: 'Native changes always require a new binary. JS/asset fixes go via EAS Update in minutes.',
+    },
+    {
+      q: 'Phased rollout on iOS gives you…',
+      options: [
+        'A 7-day gradient of user exposure so regressions can be caught before 100%',
+        'A one-click rollback',
+        'Free reviews',
+        'Dev builds',
+      ],
+      answer: 0,
+      explain: 'iOS phased release ramps from 1% to 100% over 7 days. Halt or release immediately in App Store Connect.',
+    },
+    {
+      q: 'Safest signing setup for iOS:',
+      options: [
+        'Manual certificates committed to the repo',
+        'EAS-managed credentials; let EAS rotate and store them',
+        'Self-signed',
+        'Use the same cert everywhere',
+      ],
+      answer: 1,
+      explain: 'EAS-managed creds remove the #1 source of "CI broken" — expired manual certs.',
+    },
+  ]}
+/>
+
+<Lab
+  title="Ship to internal tracks, then phased release"
+  duration="~120 min"
+  difficulty="Advanced"
+  goal="Produce signed iOS and Android builds, distribute to TestFlight / Play Internal, and enable phased rollout on publish."
+>
+
+1. `eas build --profile production --platform all`.
+2. `eas submit` to both stores.
+3. In App Store Connect / Play Console: schedule phased rollout.
+4. Verify install on both TestFlight and Internal Track.
+
+</Lab>
+
 ## Next steps
 
-→ Continue to [CI/CD Pipelines](/docs/publishing-deployment/cicd-pipelines) to automate the playbook, or [Operations](/docs/publishing-deployment/operations) for post-launch monitoring and incident response.
+<NextUp
+  items={[
+    { kind: 'prev', title: 'Module 11 — Runtime Optimization', href: '/docs/performance/runtime-optimization', description: 'Ship an optimized build.' },
+    { kind: 'next', title: 'Security', href: '/docs/publishing-deployment/security', description: 'Harden the binary before release.' },
+    { kind: 'related', title: 'CI/CD Pipelines', href: '/docs/publishing-deployment/cicd-pipelines', description: 'Automate this entire flow.' },
+  ]}
+/>

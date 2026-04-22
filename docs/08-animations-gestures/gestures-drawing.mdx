@@ -4,24 +4,34 @@ title: Gestures & Drawing
 description: Deep dive into React Native Gesture Handler, gesture composition, SVG drawing, Skia canvas, and building custom interactive surfaces
 ---
 
-import {Diagram, AnimationThreadDiagram, Callout, ComparisonCard, FeatureGrid} from '@site/src/components/Doc';
+import {Diagram, AnimationThreadDiagram, Callout, ComparisonCard, FeatureGrid, DocHeader, LearningObjectives, Prerequisites, KnowledgeCheck, Lab, NextUp} from '@site/src/components/Doc';
 
 # Gestures & Drawing
 
-<div className="module-info">
-  <div className="module-info-item">
-    <div className="label">Module</div>
-    <div className="value">8 of 13</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Duration</div>
-    <div className="value">5 Days</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Difficulty</div>
-    <div className="value">Advanced</div>
-  </div>
-</div>
+<DocHeader
+  module="Module 08 — Animations & Gestures"
+  duration="5 days"
+  readingTime="50 min"
+  difficulty="Advanced"
+  tags={['gestures', 'pan', 'pinch', 'svg', 'skia']}
+/>
+
+<LearningObjectives
+  items={[
+    'Compose gestures with Simultaneous, Exclusive, and Race from react-native-gesture-handler',
+    'Integrate gestures with Reanimated worklets for 60fps pan/pinch/long-press',
+    'Draw dynamic SVG paths and react to gesture events',
+    'Render custom canvases with Skia on the UI thread',
+    'Pick between SVG and Skia based on cost, complexity, and interactivity',
+  ]}
+/>
+
+<Prerequisites
+  items={[
+    { label: 'Animations', href: '/docs/animations-gestures/animations', level: 'required' },
+    { label: 'Module 03 — Core Components', href: '/docs/react-native-core/core-components', level: 'recommended' },
+  ]}
+/>
 
 ## Why gestures feel different in native apps
 
@@ -313,6 +323,64 @@ VoiceOver and TalkBack users can swipe through actions and double-tap to execute
 - **Test on mid-tier Android** — gestures must feel perfect on real hardware, not just flagships.
 </Callout>
 
+<KnowledgeCheck
+  questions={[
+    {
+      q: 'Simultaneous gestures let you…',
+      options: [
+        'Have two gestures active at once (e.g., pan + pinch on the same view)',
+        'Double-tap',
+        'Skip gesture events',
+        'Replace TouchableOpacity',
+      ],
+      answer: 0,
+      explain: 'Simultaneous composition is how pinch-to-zoom AND pan work together on an image canvas.',
+    },
+    {
+      q: 'Prefer Skia over SVG when…',
+      options: [
+        'You need the UI thread to draw dozens of shapes reacting to a shared value every frame',
+        'Content is static and exported from Figma',
+        'Accessibility labels matter most',
+        'You want SEO',
+      ],
+      answer: 0,
+      explain: 'Skia draws on the UI thread from worklets — ideal for reactive visuals. SVG is fine for static vectors.',
+    },
+    {
+      q: 'When a gesture needs to trigger navigation, you must…',
+      options: [
+        'Call navigate directly from the worklet',
+        'runOnJS(navigate)(screen) — worklets cannot touch JS APIs directly',
+        'Use useEffect',
+        'Pass the navigator via ref',
+      ],
+      answer: 1,
+      explain: 'Worklets run on the UI thread. Anything JS-thread-only must be scheduled via runOnJS.',
+    },
+  ]}
+/>
+
+<Lab
+  title="Pinch + pan image viewer"
+  duration="~60 min"
+  difficulty="Advanced"
+  goal="Build a photo viewer with simultaneous pinch + pan + double-tap-to-zoom, smoothly on a mid-range Android."
+>
+
+1. Use Gesture.Race between double-tap and single tap.
+2. Simultaneous pan + pinch for zoom and translate.
+3. Animate with withDecay on release for natural pan momentum.
+4. Verify 60fps for 10 seconds of continuous interaction.
+
+</Lab>
+
 ## Next steps
 
-→ Revisit [Animations](/docs/animations-gestures/animations) for Reanimated patterns that pair with these gestures.
+<NextUp
+  items={[
+    { kind: 'prev', title: 'Animations', href: '/docs/animations-gestures/animations', description: 'The animation runtime gestures hook into.' },
+    { kind: 'next', title: 'Module 09 — Native Integration', href: '/docs/native-modules/native-integration', description: 'When gestures need native precision.' },
+    { kind: 'related', title: 'Capstone — Streaming App', href: '/capstones/streaming-app', description: 'Gesture-heavy video UX.' },
+  ]}
+/>

@@ -4,24 +4,34 @@ title: Internationalization (i18n)
 description: Deep dive into translating React Native apps - i18next, Lingui, ICU plurals, RTL layouts, locale-aware formatting, lazy translations
 ---
 
-import {Callout, FeatureGrid, ComparisonCard, LibraryGrid} from '@site/src/components/Doc';
+import {Callout, FeatureGrid, ComparisonCard, LibraryGrid, DocHeader, LearningObjectives, Prerequisites, KnowledgeCheck, Lab, NextUp} from '@site/src/components/Doc';
 
 # Internationalization (i18n)
 
-<div className="module-info">
-  <div className="module-info-item">
-    <div className="label">Module</div>
-    <div className="value">9 of 13</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Duration</div>
-    <div className="value">2 Days</div>
-  </div>
-  <div className="module-info-item">
-    <div className="label">Difficulty</div>
-    <div className="value">Intermediate</div>
-  </div>
-</div>
+<DocHeader
+  module="Module 09 — Native Modules"
+  duration="2 days"
+  readingTime="35 min"
+  difficulty="Intermediate"
+  tags={['i18n', 'rtl', 'icu', 'lingui', 'i18next']}
+/>
+
+<LearningObjectives
+  items={[
+    'Extract strings into a translation catalog (no hardcoded copy)',
+    'Write ICU messages with plurals and gender',
+    'Support RTL layouts that flip as expected without manual CSS',
+    'Format dates, numbers, and currencies via Intl APIs',
+    'Lazy-load locale bundles so cold-start stays fast',
+  ]}
+/>
+
+<Prerequisites
+  items={[
+    { label: 'Module 03 — Platform APIs', href: '/docs/react-native-core/platform-apis', level: 'required' },
+    { label: 'Module 03 — Accessibility', href: '/docs/react-native-core/accessibility', level: 'recommended' },
+  ]}
+/>
 
 ## Why i18n is hard (and worth doing right)
 
@@ -366,6 +376,64 @@ Use the same i18n stack for static UI strings; let your CMS (Strapi, Contentful,
 - **Lingui** is a strong alternative when DX matters.
 </Callout>
 
+<KnowledgeCheck
+  questions={[
+    {
+      q: 'ICU message format exists to…',
+      options: [
+        'Handle plurals and gender in a locale-aware, translator-friendly syntax',
+        'Encrypt translations',
+        'Replace interpolation',
+        'Compile at build time',
+      ],
+      answer: 0,
+      explain: 'Try translating "1 message" / "5 messages" / "0 messages" across 40 locales without ICU. You\'ll suffer.',
+    },
+    {
+      q: 'When should you pick Lingui over i18next?',
+      options: [
+        'When you want extraction via babel macros, tiny runtime, and ICU baked in',
+        'When you need server-side rendering',
+        'When you want maximum plugins',
+        'Never',
+      ],
+      answer: 0,
+      explain: 'Lingui is modern and smaller; i18next has a larger ecosystem. Both are good — this is a team call.',
+    },
+    {
+      q: 'Supporting RTL on RN requires…',
+      options: [
+        'Manual mirroring of every layout',
+        'I18nManager.forceRTL + using start/end instead of left/right, plus testing every screen in an RTL locale',
+        'No action — RN handles it',
+        'A native patch',
+      ],
+      answer: 1,
+      explain: 'RN mirrors flex-direction automatically when forceRTL is on. Use start/end in styles; test every screen in Arabic/Hebrew.',
+    },
+  ]}
+/>
+
+<Lab
+  title="Localize the app in 3 languages"
+  duration="~75 min"
+  difficulty="Intermediate"
+  goal="Add en/es/ar translations, lazy-load them, and verify RTL layout works on Arabic."
+>
+
+1. Extract strings via Lingui or i18next.
+2. Translate to es and ar (AI-assisted OK for the lab).
+3. Switch device locale and verify.
+4. Turn on forceRTL for Arabic; verify flex mirroring.
+
+</Lab>
+
 ## Next steps
 
-→ Continue to [Operations](/docs/publishing-deployment/operations) — production monitoring, alerting, and rollback for the app you just made global.
+<NextUp
+  items={[
+    { kind: 'prev', title: 'Push Notifications', href: '/docs/native-modules/push-notifications', description: 'Localize notification content too.' },
+    { kind: 'next', title: 'Module 10 — Unit Testing', href: '/docs/testing-qa/unit-testing', description: 'Test i18n-rendered trees.' },
+    { kind: 'related', title: 'Module 12 — Operations', href: '/docs/publishing-deployment/operations', description: 'Monitoring for a global app.' },
+  ]}
+/>
