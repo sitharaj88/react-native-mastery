@@ -12,10 +12,10 @@ const config: Config = {
   },
 
   url: 'https://sitharaj88.github.io',
-  baseUrl: '/react-native-training/',
+  baseUrl: '/react-native-mastery/',
 
   organizationName: 'sitharaj88',
-  projectName: 'react-native-training',
+  projectName: 'react-native-mastery',
   deploymentBranch: 'gh-pages',
   trailingSlash: false,
 
@@ -39,7 +39,7 @@ const config: Config = {
       {
         docs: {
           sidebarPath: './sidebars.ts',
-          editUrl: 'https://github.com/sitharaj88/react-native-training/tree/main/',
+          editUrl: 'https://github.com/sitharaj88/react-native-mastery/tree/main/',
           showLastUpdateAuthor: true,
           showLastUpdateTime: true,
           breadcrumbs: true,
@@ -90,7 +90,7 @@ const config: Config = {
     announcementBar: {
       id: 'training_announcement_v2',
       content:
-        '⚡ 13 Modules · 66+ Topics · 5 Capstone Projects · Interactive Labs — <a href="/react-native-training/docs/intro">Start Learning →</a>',
+        '⚡ 13 Modules · 66+ Topics · 5 Capstone Projects · Interactive Labs — <a href="/react-native-mastery/docs/intro">Start Learning →</a>',
       backgroundColor: '#4F46E5',
       textColor: '#ffffff',
       isCloseable: true,

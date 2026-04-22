@@ -1,7 +1,18 @@
 {
-  "name": ".",
-  "version": "0.0.0",
+  "name": "react-native-mastery",
+  "version": "1.0.0",
   "private": true,
+  "description": "Enterprise-grade React Native training — 13 modules, 66+ topics, 5 capstone projects, interactive labs and quizzes.",
+  "homepage": "https://sitharaj88.github.io/react-native-mastery",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sitharaj88/react-native-mastery.git"
+  },
+  "author": "Sitharaj Seenivasan <sitharaj.info@gmail.com> (https://www.sitharaj.in)",
+  "license": "MIT",
+  "bugs": {
+    "url": "https://github.com/sitharaj88/react-native-mastery/issues"
+  },
   "scripts": {
     "docusaurus": "docusaurus",
     "start": "docusaurus start",
